@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { supabase } from '@lib/supabase';
 import './dashboard.css';
 import Sidebar from './sidebar/Sidebar';
@@ -14,99 +14,92 @@ import Reserva from '../home/reserva/Reserva';
 import { useAuth } from '@hooks/useAuth';
 import { useResponsiveSidebar } from '@hooks/useResponsiveSidebar';
 import { PrivateRoute } from '@components/privateRouter/PrivateRouter';
+import { getPages, resolvePage } from './pages';
+
+const lerPaginaDaUrl = () => new URLSearchParams(window.location.search).get('page');
+
+/** Mantém ?page= na URL para que recarregar a página preserve a tela atual. */
+const gravarPaginaNaUrl = (page) => {
+  const params = new URLSearchParams(window.location.search);
+  params.set('page', page);
+  if (page !== 'reservar') params.delete('acomodacao');
+  window.history.replaceState(null, '', `${window.location.pathname}?${params.toString()}`);
+};
 
 const Dashboard = () => {
-  const { user, session, perfil, loading } = useAuth();
-  const [currentPage, setCurrentPage] = useState('dashboard');
+  const { session, perfil, loading } = useAuth();
+  const [paginaPedida, setPaginaPedida] = useState(lerPaginaDaUrl);
   const [subAcom, setSubAcom] = useState('lista');
   const [isSidebarOpen, setIsSidebarOpen] = useResponsiveSidebar();
 
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const page = params.get('page');
-    if (page) {
-      setCurrentPage(page);
-      if (page !== 'acomodacoes') setSubAcom('lista');
-    }
-  }, []);
+  if (loading) return <PrivateRoute />;
+
+  const isAdmin = String(perfil?.role || '').toLowerCase() === 'admin';
+  const userId = session?.user?.id;
+  const currentPage = resolvePage(paginaPedida, isAdmin);
+  const pageInfo = getPages(isAdmin).find((p) => p.id === currentPage);
+
+  const navegar = (page) => {
+    setPaginaPedida(page);
+    setSubAcom('lista');
+    gravarPaginaNaUrl(page);
+    window.scrollTo({ top: 0 });
+  };
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
-    setCurrentPage('dashboard');
-  };
-  
-  const roleAtual = (perfil?.role || '').toString().toLowerCase();
-  const isAdmin = roleAtual === 'admin';
-  const isCliente = !isAdmin;
-  
-  if (loading) {
-   return <PrivateRoute/>;
-  }
-
-  
-
-
-  const pageComponents = {
-    reservas: () => <GerenciarReservas modoCliente={isCliente} userId={session?.user?.id} />,
-    reservar: () => <Reserva />,
-    acomodacoes: () => 
-      isCliente 
-        ? <GerenciarReservas modoCliente userId={session?.user?.id} />
-        : subAcom === 'cadastro'
-          ? <CadastroAcomodacao onSalvo={() => setSubAcom('lista')} />
-          : <GerenciarAcomodacoes onNovaCadastro={() => setSubAcom('cadastro')} />,
-    galeria: () => 
-      isCliente 
-        ? <GerenciarReservas modoCliente userId={session?.user?.id} />
-        : <GerenciarGaleria />,
-    clientes: () => 
-      isCliente 
-        ? <GerenciarReservas modoCliente userId={session?.user?.id} />
-        : <GerenciarClientes />,
-    calendario: () => 
-      isCliente 
-        ? <GerenciarReservas modoCliente userId={session?.user?.id} />
-        : <Calendario />,
-    dashboard: () => <DashboardContent setCurrentPage={setCurrentPage} modoCliente={isCliente} userId={session?.user?.id} />,
   };
 
   const renderPage = () => {
-    const Component = pageComponents[currentPage] || pageComponents.dashboard;
-    return <Component />;
+    switch (currentPage) {
+      case 'reservas':
+        return <GerenciarReservas modoCliente={!isAdmin} userId={userId} onNavigate={navegar} />;
+      case 'reservar':
+        return <Reserva />;
+      case 'acomodacoes':
+        return subAcom === 'cadastro'
+          ? <CadastroAcomodacao onSalvo={() => setSubAcom('lista')} onCancelar={() => setSubAcom('lista')} />
+          : <GerenciarAcomodacoes onNovaCadastro={() => setSubAcom('cadastro')} />;
+      case 'galeria':
+        return <GerenciarGaleria />;
+      case 'clientes':
+        return <GerenciarClientes />;
+      case 'calendario':
+        return <Calendario />;
+      default:
+        return <DashboardContent onNavigate={navegar} modoCliente={!isAdmin} userId={userId} perfil={perfil} />;
+    }
   };
 
-  const handleSetPage = (page) => {
-    setCurrentPage(page);
-    setSubAcom('lista');
-  };
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 1024;
 
   return (
-    <div className="dashboard-app dashboard">
-      {/* Overlay mobile */}
-      {isSidebarOpen && window.innerWidth < 1024 && (
-        <div className="sidebar-overlay show" onClick={() => setIsSidebarOpen(false)} />
+    <div className="dashboard-app">
+      {isSidebarOpen && isMobile && (
+        <div className="sidebar-overlay" onClick={() => setIsSidebarOpen(false)} aria-hidden="true" />
       )}
 
       <Sidebar
-        user={session.user}
+        user={session?.user}
         perfil={perfil}
+        isAdmin={isAdmin}
         currentPage={currentPage}
-        setCurrentPage={handleSetPage}
+        onNavigate={navegar}
         isSidebarOpen={isSidebarOpen}
         setIsSidebarOpen={setIsSidebarOpen}
         handleLogout={handleLogout}
       />
 
-      <div className={`dashboard-main ${isSidebarOpen ? '' : 'expanded'}`}>
+      <div className={`dashboard-main${isSidebarOpen ? '' : ' expanded'}`}>
         <Header
-          currentPage={currentPage}
+          title={pageInfo?.title || 'Painel'}
           isSidebarOpen={isSidebarOpen}
           setIsSidebarOpen={setIsSidebarOpen}
-          user={session.user}
           perfil={perfil}
+          user={session?.user}
         />
 
-        <main className="main-content">
+        <main className="main-content" id="conteudo">
           {renderPage()}
         </main>
       </div>

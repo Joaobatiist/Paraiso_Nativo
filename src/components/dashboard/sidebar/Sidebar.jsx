@@ -1,101 +1,93 @@
-import React from 'react';
-import { FaHome, FaCalendarAlt, FaBed, FaImages, FaUsers, FaLeaf, FaSignOutAlt, FaUserCircle } from 'react-icons/fa';
+import { FaSignOutAlt, FaGlobeAmericas, FaTimes } from 'react-icons/fa';
+import { getPages } from '../pages';
+import { iniciais } from '@utils/status';
 import './Sidebar.css';
 
-const Sidebar = ({ user, perfil, currentPage, setCurrentPage, isSidebarOpen, setIsSidebarOpen, handleLogout }) => {
-    
- 
+const Sidebar = ({
+  user,
+  perfil,
+  isAdmin,
+  currentPage,
+  onNavigate,
+  isSidebarOpen,
+  setIsSidebarOpen,
+  handleLogout,
+}) => {
+  const menuItems = getPages(isAdmin);
+  const nome = perfil?.nome || user?.email || 'Usuário';
 
-  const roleAtual = (perfil?.role || '').toString().toLowerCase();
-  const isAdmin = roleAtual === 'admin' ;
-  const isCliente = !isAdmin;
+  const fecharNoMobile = () => {
+    if (window.innerWidth < 1024) setIsSidebarOpen(false);
+  };
 
-  const menuItems = isCliente
-    ? [
-        { id: 'dashboard', icon: FaHome, label: 'Dashboard' },
-        { id: 'reservas', icon: FaCalendarAlt, label: 'Minhas Reservas' },
-        { id: 'reservar', icon: FaLeaf, label: 'Fazer Reserva' },
-      ]
-    : [
-        { id: 'dashboard', icon: FaHome, label: 'Dashboard' },
-        { id: 'reservas', icon: FaCalendarAlt, label: 'Reservas' },
-        { id: 'acomodacoes', icon: FaBed, label: 'Acomodações' },
-        { id: 'galeria', icon: FaImages, label: 'Galeria de Fotos' },
-        { id: 'clientes', icon: FaUsers, label: 'Clientes' },
-        { id: 'calendario', icon: FaCalendarAlt, label: 'Calendário'}
-      ];
-
-  const footerItems = [
-    {
-      id: 'voltar',
-      icon: FaLeaf,
-      label: 'Voltar tela principal',
-      action: () => { window.location.href = '/'; },
-      className: 'secondary',
-    },
-    {
-      id: 'sair',
-      icon: FaSignOutAlt,
-      label: 'Sair',
-      action: handleLogout,
-      className: 'danger',
-    },
-  ];
-
-  const handleItemClick = (item) => {
-    if (item.action) {
-      item.action();
-    } else {
-      setCurrentPage(item.id);
-      if (window.innerWidth < 1024) setIsSidebarOpen(false);
-    }
+  const handleItemClick = (id) => {
+    onNavigate(id);
+    fecharNoMobile();
   };
 
   return (
-    <div className={`sidebar ${isSidebarOpen ? 'open' : 'collapsed'}`}>
+    <aside className={`sidebar${isSidebarOpen ? ' open' : ' collapsed'}`} aria-label="Menu do painel">
       <div className="sidebar-header">
-        <img src="/logoPa.png" alt="Paraíso Nativo" className="sidebar-logo" />
-        <div>
-          <a className="sidebar-title" href='/'>Paraíso Nativo</a>
-        </div>
+        <a className="sidebar-brand" href="/">
+          <img src="/logoPa.png" alt="" className="sidebar-logo" />
+          <span className="sidebar-brand-text">
+            <strong>Paraíso Nativo</strong>
+            <small>{isAdmin ? 'Painel administrativo' : 'Área do hóspede'}</small>
+          </span>
+        </a>
+        <button
+          type="button"
+          className="btn btn-icon sidebar-close"
+          onClick={() => setIsSidebarOpen(false)}
+          aria-label="Fechar menu"
+        >
+          <FaTimes />
+        </button>
       </div>
 
       <nav className="sidebar-nav">
-        {menuItems.map(item => (
+        <p className="sidebar-section-label">Menu</p>
+        {menuItems.map(({ id, label, ...item }) => {
+          const Icon = item.icon;
+          return (
           <button
-            key={item.id}
-            className={`sidebar-item ${currentPage === item.id ? 'active' : ''}`}
-            onClick={() => handleItemClick(item)}
+            key={id}
+            type="button"
+            className={`sidebar-item${currentPage === id ? ' active' : ''}`}
+            aria-current={currentPage === id ? 'page' : undefined}
+            onClick={() => handleItemClick(id)}
           >
-            <span className="sidebar-icon">{React.createElement(item.icon)}</span>
-            <span className="sidebar-label">{item.label}</span>
+            <Icon className="sidebar-icon" aria-hidden="true" />
+            <span>{label}</span>
           </button>
-        ))}
-
-        <div className="sidebar-nav-divider">
-          {footerItems.map(item => (
-            <button
-              key={item.id}
-              className={`sidebar-item ${item.className || ''}`}
-              onClick={() => handleItemClick(item)}
-            >
-              <span className="sidebar-icon">{React.createElement(item.icon)}</span>
-              <span className="sidebar-label">{item.label}</span>
-            </button>
-          ))}
-        </div>
+          );
+        })}
       </nav>
 
       <div className="sidebar-footer">
-        <div className="user-info">
-          <div className="user-avatar"><FaUserCircle /></div>
-          <div className="user-details">
-            <p className="user-name">{user?.email || 'Usuário'}</p>
-            <p className="user-role">{isCliente ? 'Cliente' : 'Administrador'}</p>
+        <a className="sidebar-item" href="/">
+          <FaGlobeAmericas className="sidebar-icon" aria-hidden="true" />
+          <span>Ver site</span>
+        </a>
+
+        <div className="sidebar-user">
+          <span className={`avatar${isAdmin ? '' : ' is-accent'}`} aria-hidden="true">{iniciais(nome)}</span>
+          <div className="sidebar-user-info">
+            <p className="sidebar-user-name" title={nome}>{nome}</p>
+            <p className="sidebar-user-email" title={user?.email}>{user?.email}</p>
           </div>
+          <button
+            type="button"
+            className="btn btn-icon is-danger"
+            onClick={handleLogout}
+            title="Sair"
+            aria-label="Sair da conta"
+          >
+            <FaSignOutAlt />
+          </button>
         </div>
       </div>
-    </div>
+    </aside>
   );
 };
 

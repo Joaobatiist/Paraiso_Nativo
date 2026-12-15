@@ -18,7 +18,7 @@ export const normalizarAcomodacaoCard = (item) => {
     nome:        item.nome,
     descricao:   item.descricao ?? '',
     fotos,
-    valorDiaria: Number(item.valor_diaria) || 0,
+    valorDiaria: Number(item.preco_diaria ?? item.valor_diaria) || 0,
     quantidade:  Number(item.quantidade) || 1,
     badge:       formatarStatus(item.status ?? item.badge),
     statusRaw:   (item.status ?? 'disponivel').toLowerCase(),

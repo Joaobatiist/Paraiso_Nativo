@@ -4,7 +4,8 @@ import { supabase } from "@lib/supabase";
 export const perfilService = {
   async obterPerfilLogado(userId) {
     try {
-      return await supabaseService.getBy('perfis', 'id', userId);
+      // Sempre busca do banco: o perfil muda quando o hóspede edita os dados na reserva
+      return await supabaseService.getBy('perfis', 'id', userId, '*', { force: true });
     } catch (error) {
       console.error("Perfil não identificado.")
       throw error;
@@ -52,9 +53,10 @@ export const perfilService = {
         .single();
 
       if (error) throw error;
+      supabaseService.invalidar('perfis');
       return data;
     } catch (error) {
-      console.error("Erro ao salvar o perfil!")
+      console.error('Erro ao salvar o perfil:', error?.message || error);
       throw error;
     }
   },

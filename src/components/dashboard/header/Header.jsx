@@ -1,32 +1,30 @@
-import React from 'react';
 import { FaBars } from 'react-icons/fa';
 
-const Header = ({ currentPage, isSidebarOpen, setIsSidebarOpen, user, perfil }) => {
-  const getPageTitle = () => {
-    switch (currentPage) {
-      case 'dashboard':     return 'Dashboard';
-      case 'reservas':      return 'Reservas';
-      case 'reservar':      return 'Fazer Reserva';
-      case 'acomodacoes':   return 'Acomodações';
-      case 'galeria':       return 'Galeria de Fotos';
-      case 'clientes':  return 'Clientes';
-      default:              return 'Dashboard';
-    }
-  };
+const saudacao = () => {
+  const h = new Date().getHours();
+  if (h < 12) return 'Bom dia';
+  if (h < 18) return 'Boa tarde';
+  return 'Boa noite';
+};
+
+const Header = ({ title, isSidebarOpen, setIsSidebarOpen, perfil, user }) => {
+  const primeiroNome = (perfil?.nome || user?.user_metadata?.nome || '').trim().split(/\s+/)[0];
 
   return (
     <header className="dashboard-header">
       <button
-        className="menu-toggle"
+        type="button"
+        className="btn btn-icon dashboard-menu-toggle"
         onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-        aria-label="Alternar menu"
+        aria-label={isSidebarOpen ? 'Recolher menu' : 'Abrir menu'}
+        aria-expanded={isSidebarOpen}
       >
         <FaBars />
       </button>
-      <h1 className="page-title">{getPageTitle()}</h1>
-      <div className="header-actions">
-        <span className="welcome-text">Olá, {perfil?.nome  || 'Usuário'}!</span>
-      </div>
+      <h1 className="dashboard-header-title">{title}</h1>
+      <p className="dashboard-header-greeting">
+        {saudacao()}{primeiroNome ? <>, <strong>{primeiroNome}</strong></> : ''}
+      </p>
     </header>
   );
 };

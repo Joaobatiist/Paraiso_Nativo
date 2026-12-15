@@ -28,6 +28,11 @@ const invalidateTableCache = (table) => {
 };
 
 export const supabaseService = {
+  // Limpa o cache de uma tabela (use após gravar nela sem passar por create/update/delete)
+  invalidar(table) {
+    invalidateTableCache(table);
+  },
+
   // GET Genérico
   async getAll(table, select = "*", options = {}) {
     try {

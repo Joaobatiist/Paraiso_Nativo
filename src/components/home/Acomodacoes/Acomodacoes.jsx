@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   FaMapMarkerAlt, FaStar, FaUserFriends, FaArrowRight,
   FaChevronLeft, FaChevronRight, FaTimes,
-  FaCalendarCheck, FaCalendarTimes,
+  FaCalendarCheck, FaCalendarTimes, FaImage,
 } from 'react-icons/fa';
 import { acomodacaoService } from '@services/acomodacaoService';
 import { supabase } from '@lib/supabase';
@@ -10,6 +10,9 @@ import { normalizarAcomodacaoCard } from '@utils/normalizadores';
 import { hoje } from '@utils/formatters';
 import { useCarrossel } from '@hooks/useCarrossel';
 import { useDisponibilidade } from '@hooks/useDisponibilidade';
+import { usePagination } from '@hooks/usePagination';
+import { Pagination } from '@components/ui';
+import { formatarMoeda } from '@utils/formatters';
 import './Acomodacoes.css';
 
 const HOJE = hoje();
@@ -66,10 +69,12 @@ const AcomodacaoCard = ({ item, onIrParaReserva, onOpenModal }) => {
       {/* ── Carrossel ── */}
       <div
         className="accom-card-image"
-        onClick={() => onOpenModal(item.fotos, item.nome, idx)}
-        title="Clique para ampliar"
+        onClick={() => item.fotos.length > 0 && onOpenModal(item.fotos, item.nome, idx)}
+        title={item.fotos.length > 0 ? 'Clique para ampliar' : undefined}
       >
-        <img src={item.fotos[idx]} alt={item.nome} loading="lazy" />
+        {item.fotos.length > 0
+          ? <img src={item.fotos[idx]} alt={item.nome} loading="lazy" />
+          : <div className="accom-sem-foto"><FaImage aria-hidden="true" /><span>Fotos em breve</span></div>}
         <span className={`accom-badge accom-badge-${item.statusRaw}`}>{item.badge}</span>
 
         {item.fotos.length > 1 && (
@@ -119,12 +124,12 @@ const AcomodacaoCard = ({ item, onIrParaReserva, onOpenModal }) => {
           <p className="accom-avail-label">Verificar disponibilidade</p>
           <div className="accom-dates">
             <div className="accom-date-field">
-              <label>Check-in</label>
-              <input type="date" value={checkin} min={HOJE} onChange={handleCheckin} />
+              <label htmlFor={`ci-${item.id}`}>Check-in</label>
+              <input id={`ci-${item.id}`} type="date" value={checkin} min={HOJE} onChange={handleCheckin} />
             </div>
             <div className="accom-date-field">
-              <label>Check-out</label>
-              <input type="date" value={checkout} min={checkin || HOJE} onChange={handleCheckout} />
+              <label htmlFor={`co-${item.id}`}>Check-out</label>
+              <input id={`co-${item.id}`} type="date" value={checkout} min={checkin || HOJE} onChange={handleCheckout} />
             </div>
           </div>
           <button
@@ -174,7 +179,14 @@ const AcomodacaoCard = ({ item, onIrParaReserva, onOpenModal }) => {
         </div>
 
         <div className="accom-footer">
-          <span className="accom-guests"><FaUserFriends /> {item.hospedes}</span>
+          <div className="accom-footer-info">
+            {item.valorDiaria > 0 && (
+              <span className="accom-price">
+                <strong>{formatarMoeda(item.valorDiaria)}</strong> / noite
+              </span>
+            )}
+            <span className="accom-guests"><FaUserFriends /> {item.hospedes}</span>
+          </div>
           <button className="accom-cta" onClick={() => onIrParaReserva(item.id)}>
             Ver Detalhes <FaArrowRight />
           </button>
@@ -191,6 +203,12 @@ const Acomodacoes = () => {
   const [loading, setLoading]         = useState(true);
   const [erro, setErro]               = useState(null);
   const [modal, setModal]             = useState(null);
+  const sectionRef                    = useRef(null);
+  const pagination                    = usePagination(acomodacoes);
+
+  const rolarParaTopo = () => {
+    sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   const irParaReserva = async (idAcomodacao) => {
     const { data } = await supabase.auth.getSession();
@@ -209,9 +227,11 @@ const Acomodacoes = () => {
   }, []);
 
   return (
-    <section id="accommodation" className="accommodation-section">
+    <section id="accommodation" className="accommodation-section" ref={sectionRef}>
       <div className="section-header">
+        <span className="section-label">Hospede-se</span>
         <h2 className="section-title">Nossas Acomodações</h2>
+        <p className="section-desc">Escolha seu cantinho, confira a disponibilidade e reserve em poucos passos.</p>
       </div>
 
       {loading ? (
@@ -222,8 +242,11 @@ const Acomodacoes = () => {
       ) : (
         <>
           {erro && <p className="accom-notice">{erro}</p>}
+          {!erro && acomodacoes.length === 0 && (
+            <p className="accom-notice">Em breve novas acomodações. Fale com a gente pelo WhatsApp!</p>
+          )}
           <div className="accommodation-grid">
-            {acomodacoes.map(item => (
+            {pagination.pageItems.map(item => (
               <AcomodacaoCard
                 key={item.id}
                 item={item}
@@ -232,6 +255,7 @@ const Acomodacoes = () => {
               />
             ))}
           </div>
+          <Pagination pagination={pagination} label="acomodações" standalone onPageChange={rolarParaTopo} />
         </>
       )}
 

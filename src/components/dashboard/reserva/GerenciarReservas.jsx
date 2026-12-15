@@ -1,29 +1,52 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  FaCheck, FaTimes, FaSyncAlt, FaPlus, FaEye, FaCalendarAlt, FaUserFriends,
+  FaCreditCard, FaEnvelope, FaSearch, FaArrowRight, FaBed,
+} from 'react-icons/fa';
 import { reservaService } from '@services/reservaService';
 import CadastroReserva from './CadastroReserva';
-import { FaCheck, FaTimes, FaSyncAlt, FaExclamationTriangle, FaPlus, FaEye } from 'react-icons/fa';
-import { FaCircleExclamation, FaCircleCheck, FaEnvelope, FaXmark } from 'react-icons/fa6';
-import "react-datepicker/dist/react-datepicker.css";
-import './GerenciarReservas.css';
-import { formatarData, formatarMoeda } from '@utils/formatters';
+import {
+  PageHeader, StatusBadge, EmptyState, Alert, SearchInput, FilterTabs,
+  TableSkeleton, Pagination, Modal, DetailList,
+} from '@components/ui';
+import { usePagination } from '@hooks/usePagination';
+import { useConfirm, useToast } from '@hooks/useFeedback';
+import { formatarData, formatarDataCurta, formatarMoeda, contarNoites, pluralizar } from '@utils/formatters';
 import { ordenarReservasPorData } from '@utils/time';
+import { normalizarBusca, iniciais } from '@utils/status';
+import { hospedeDaReserva } from '@utils/hospede';
+import './GerenciarReservas.css';
 
-const GerenciarReservas = ({ modoCliente = false, userId = null }) => {
+const FILTROS = [
+  { value: 'todas', label: 'Todas' },
+  { value: 'pendente', label: 'Pendentes' },
+  { value: 'confirmada', label: 'Confirmadas' },
+  { value: 'cancelada', label: 'Canceladas' },
+];
+
+const Periodo = ({ r }) => {
+  const noites = contarNoites(r.data_checkin, r.data_checkout);
+  return (
+    <div className="cell-stack">
+      <span className="nowrap">{formatarDataCurta(r.data_checkin)} → {formatarDataCurta(r.data_checkout)}</span>
+      <span className="cell-secondary">{pluralizar(noites, 'noite', 'noites')}</span>
+    </div>
+  );
+};
+
+const GerenciarReservas = ({ modoCliente = false, userId = null, onNavigate }) => {
+  const toast = useToast();
+  const confirm = useConfirm();
+
   const [reservas, setReservas] = useState([]);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState('');
   const [filtro, setFiltro] = useState('todas');
-  const [paginaAtual, setPaginaAtual] = useState(1);
-  const itensPorPagina = 10;
+  const [busca, setBusca] = useState('');
   const [mostrarCadastro, setMostrarCadastro] = useState(false);
-  const [modalVisualizarAberto, setModalVisualizarAberto] = useState(false);
-  const [reservaSelecionada, setReservaSelecionada] = useState(null);
-
-  // Estado do modal de status para o cliente
-  const [modalClienteAberto, setModalClienteAberto] = useState(false);
-  const [reservaCliente, setReservaCliente] = useState(null);
-  const [loadingAcao, setLoadingAcao] = useState(false);
-  const [erroModal, setErroModal] = useState('');
+  const [selecionada, setSelecionada] = useState(null);
+  const [acaoEmAndamento, setAcaoEmAndamento] = useState(null); // id da reserva em atualização
+  const [pagando, setPagando] = useState(false);
 
   const carregar = useCallback(async (force = false) => {
     setLoading(true);
@@ -34,7 +57,7 @@ const GerenciarReservas = ({ modoCliente = false, userId = null }) => {
         : await reservaService.listarTodas({ force });
       setReservas(ordenarReservasPorData(data || []));
     } catch (e) {
-      setErro('Erro ao carregar reservas: ' + e.message);
+      setErro('Não foi possível carregar as reservas. ' + (e.message || ''));
     } finally {
       setLoading(false);
     }
@@ -42,377 +65,429 @@ const GerenciarReservas = ({ modoCliente = false, userId = null }) => {
 
   useEffect(() => { carregar(); }, [carregar]);
 
-  useEffect(() => {
-    setPaginaAtual(1);
-  }, [filtro, reservas.length]);
+  const contagem = useMemo(() => {
+    const c = { todas: reservas.length, pendente: 0, confirmada: 0, cancelada: 0 };
+    reservas.forEach((r) => { if (c[r.status_reserva] != null) c[r.status_reserva] += 1; });
+    return c;
+  }, [reservas]);
 
-  const handleMudarStatus = async (id, novoStatus) => {
+  const filtradas = useMemo(() => {
+    const termo = normalizarBusca(busca.trim());
+    return reservas.filter((r) => {
+      if (filtro !== 'todas' && r.status_reserva !== filtro) return false;
+      if (!termo) return true;
+      const alvo = normalizarBusca([
+        hospedeDaReserva(r).nome, hospedeDaReserva(r).email, hospedeDaReserva(r).documento, hospedeDaReserva(r).telefone, r.acomodacoes?.nome,
+      ].join(' '));
+      return alvo.includes(termo);
+    });
+  }, [reservas, filtro, busca]);
+
+  const pagination = usePagination(filtradas, { resetKey: `${filtro}|${busca}` });
+
+  const atualizarLocal = (id, status) => {
+    setReservas((prev) => prev.map((r) => (r.id === id ? { ...r, status_reserva: status } : r)));
+    setSelecionada((s) => (s && s.id === id ? { ...s, status_reserva: status } : s));
+  };
+
+  const mudarStatus = async (reserva, novoStatus) => {
+    if (novoStatus === 'cancelada') {
+      const ok = await confirm({
+        title: 'Cancelar reserva?',
+        message: modoCliente
+          ? 'Sua reserva será cancelada e as datas ficarão livres para outros hóspedes. Esta ação não pode ser desfeita.'
+          : `A reserva de ${hospedeDaReserva(reserva).nome || 'hóspede'} em ${reserva.acomodacoes?.nome || 'acomodação'} será cancelada. Esta ação não pode ser desfeita.`,
+        confirmLabel: 'Cancelar reserva',
+        cancelLabel: 'Manter reserva',
+        tone: 'danger',
+      });
+      if (!ok) return;
+    }
+
+    setAcaoEmAndamento(reserva.id);
     try {
-      await reservaService.mudarStatus(id, novoStatus);
-      setReservas(prev =>
-        prev.map(r => r.id === id ? { ...r, status_reserva: novoStatus } : r)
-      );
+      const resultado = await reservaService.mudarStatus(reserva.id, novoStatus);
+      if (!resultado) throw new Error('Verifique suas permissões e tente novamente.');
+      atualizarLocal(reserva.id, novoStatus);
+      toast.success(novoStatus === 'confirmada' ? 'Reserva confirmada.' : 'Reserva cancelada.');
     } catch (e) {
-      alert('Erro ao alterar status: ' + e.message);
+      toast.error('Não foi possível atualizar a reserva. ' + (e.message || ''));
+    } finally {
+      setAcaoEmAndamento(null);
     }
   };
 
-  const handleCancelar = async (id) => {
-    if (!window.confirm('Deseja cancelar esta reserva?')) return;
-    await handleMudarStatus(id, 'cancelada');
-  };
-
-  const handleVerDetalhes = (reserva) => {
-    setReservaSelecionada(reserva);
-    setModalVisualizarAberto(true);
-  };
-
-  // Abre modal do cliente
-  const handleVerDetalhesCliente = (r) => {
-    setReservaCliente(r);
-    setErroModal('');
-    setModalClienteAberto(false);
-    // pequeno delay para forçar re-render se já estava aberto
-    setTimeout(() => setModalClienteAberto(true), 0);
-  };
-
-  const handlePagarModal = async () => {
-    setLoadingAcao(true);
-    setErroModal('');
+  const pagar = async (reserva) => {
+    setPagando(true);
     try {
-      const url = await reservaService.iniciarPagamento(reservaCliente.id);
+      const url = await reservaService.iniciarPagamento(reserva.id);
       window.location.href = url;
     } catch {
-      setErroModal('Não foi possível iniciar o pagamento. Tente novamente.');
-      setLoadingAcao(false);
+      toast.error('Não foi possível iniciar o pagamento. Tente novamente.');
+      setPagando(false);
     }
   };
 
-  const handleCancelarModal = async () => {
-    if (!window.confirm('Tem certeza que deseja cancelar esta reserva? Esta ação não pode ser desfeita.')) return;
-    setLoadingAcao(true);
-    setErroModal('');
-    try {
-      const resultado = await reservaService.mudarStatus(reservaCliente.id, 'cancelada');
-      if (!resultado) {
-        setErroModal('Não foi possível cancelar. Verifique suas permissões ou tente novamente.');
-        return;
-      }
-      setReservas(prev =>
-        prev.map(r => r.id === reservaCliente.id ? { ...r, status_reserva: 'cancelada' } : r)
+  const irParaReservar = () => {
+    if (onNavigate) onNavigate('reservar');
+    else window.location.href = '/dashboard?page=reservar';
+  };
+
+  /* ───────────── Estados de lista ───────────── */
+  const semResultados = !loading && filtradas.length === 0;
+  const listaVazia = !loading && reservas.length === 0;
+
+  const renderVazio = () => {
+    if (listaVazia) {
+      return (
+        <EmptyState
+          icon={FaCalendarAlt}
+          title={modoCliente ? 'Você ainda não tem reservas' : 'Nenhuma reserva cadastrada'}
+          description={modoCliente
+            ? 'Escolha uma acomodação e garanta seus dias de descanso no Paraíso Nativo.'
+            : 'Reservas feitas pelo site ou cadastradas manualmente aparecerão aqui.'}
+          action={modoCliente ? (
+            <button type="button" className="btn btn-primary" onClick={irParaReservar}><FaPlus /> Fazer reserva</button>
+          ) : (
+            <button type="button" className="btn btn-primary" onClick={() => setMostrarCadastro(true)}><FaPlus /> Nova reserva</button>
+          )}
+        />
       );
-      setModalClienteAberto(false);
-    } catch (e) {
-      setErroModal('Não foi possível cancelar: ' + (e.message || 'Tente novamente.'));
-    } finally {
-      setLoadingAcao(false);
     }
+    return (
+      <EmptyState
+        icon={FaSearch}
+        title="Nenhuma reserva encontrada"
+        description="Tente outro termo de busca ou altere o filtro de status."
+        action={(
+          <button type="button" className="btn btn-secondary" onClick={() => { setBusca(''); setFiltro('todas'); }}>
+            Limpar filtros
+          </button>
+        )}
+      />
+    );
   };
 
-  const reservasOrdenadas = ordenarReservasPorData(reservas);
-
-  const reservasFiltradas = filtro === 'todas'
-    ? reservasOrdenadas
-    : reservasOrdenadas.filter(r => r.status_reserva === filtro);
-
-  const totalPaginas = Math.max(1, Math.ceil(reservasFiltradas.length / itensPorPagina));
-  const paginaValida = Math.min(paginaAtual, totalPaginas);
-  const indiceInicial = (paginaValida - 1) * itensPorPagina;
-  const reservasNaPagina = reservasFiltradas.slice(indiceInicial, indiceInicial + itensPorPagina);
-
-  const irParaPagina = (pagina) => {
-    setPaginaAtual(Math.min(Math.max(pagina, 1), totalPaginas));
-  };
-
-  const ReservaRow = ({ r }) => (
-    <tr>
-      <td>
-        <div className="guest-info">
-          <strong>{r.perfis?.nome || '—'}</strong>
-          {!modoCliente && r.perfis?.email && (
-            <span className="guest-email">{r.perfis.email}</span>
+  /* ───────────── Ações de linha (admin) ───────────── */
+  const renderAcoes = (r, compact = false) => {
+    const ocupado = acaoEmAndamento === r.id;
+    if (compact) {
+      return (
+        <div className="list-item-actions">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelecionada(r)}>
+            <FaEye /> Detalhes
+          </button>
+          {r.status_reserva !== 'confirmada' && (
+            <button type="button" className="btn btn-success btn-sm" disabled={ocupado} onClick={() => mudarStatus(r, 'confirmada')}>
+              <FaCheck /> Confirmar
+            </button>
+          )}
+          {r.status_reserva !== 'cancelada' && (
+            <button type="button" className="btn btn-danger-soft btn-sm" disabled={ocupado} onClick={() => mudarStatus(r, 'cancelada')}>
+              <FaTimes /> Cancelar
+            </button>
           )}
         </div>
-      </td>
-      <td>{r.acomodacoes?.nome || '—'}</td>
-      <td>{formatarData(r.data_checkin)}</td>
-      <td>{formatarData(r.data_checkout)}</td>
-      <td>
-        <span className={`status-badge ${r.status_reserva || 'pendente'}`}>
-          {r.status_reserva || 'pendente'}
-        </span>
-      </td>
-      <td>
-        {modoCliente ? (
-          <button
-            className="view-button"
-            title="Ver detalhes"
-            onClick={() => handleVerDetalhesCliente(r)}
-          >
-            <FaEye />
+      );
+    }
+    return (
+      <div className="actions-inner">
+        <button type="button" className="btn btn-icon is-primary" title="Ver detalhes" aria-label="Ver detalhes" onClick={() => setSelecionada(r)}>
+          <FaEye />
+        </button>
+        {r.status_reserva !== 'confirmada' ? (
+          <button type="button" className="btn btn-icon is-success" title="Confirmar reserva" aria-label="Confirmar reserva" disabled={ocupado} onClick={() => mudarStatus(r, 'confirmada')}>
+            <FaCheck />
           </button>
-        ) : (
-          <div className="action-buttons">
-            <button className="view-button" title="Ver detalhes" onClick={() => handleVerDetalhes(r)}>
-              <FaEye />
-            </button>
-            {r.status_reserva !== 'confirmada' && (
-              <button className="edit-button" title="Confirmar reserva" onClick={() => handleMudarStatus(r.id, 'confirmada')}>
-                <FaCheck />
-              </button>
-            )}
-            {r.status_reserva !== 'cancelada' && (
-              <button className="delete-button" title="Cancelar reserva" onClick={() => handleCancelar(r.id)}>
-                <FaTimes />
-              </button>
-            )}
-          </div>
-        )}
-      </td>
-    </tr>
+        ) : <span className="btn-icon-slot" aria-hidden="true" />}
+        {r.status_reserva !== 'cancelada' ? (
+          <button type="button" className="btn btn-icon is-danger" title="Cancelar reserva" aria-label="Cancelar reserva" disabled={ocupado} onClick={() => mudarStatus(r, 'cancelada')}>
+            <FaTimes />
+          </button>
+        ) : <span className="btn-icon-slot" aria-hidden="true" />}
+      </div>
+    );
+  };
+
+  /* ───────────── Visão admin: tabela ───────────── */
+  const renderAdmin = () => (
+    <>
+      <div className="table-wrap table-desktop">
+        <table className="table">
+          <thead>
+            <tr>
+              <th scope="col">Hóspede</th>
+              <th scope="col">Acomodação</th>
+              <th scope="col">Período</th>
+              <th scope="col" className="num">Valor</th>
+              <th scope="col">Status</th>
+              <th scope="col" className="actions"><span className="sr-only">Ações</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {pagination.pageItems.map((r) => (
+              <tr key={r.id}>
+                <td>
+                  <div className="cell-media">
+                    <span className="avatar" aria-hidden="true">{iniciais(hospedeDaReserva(r).nome)}</span>
+                    <div className="cell-stack">
+                      <span className="cell-primary">{hospedeDaReserva(r).nome || 'Hóspede sem cadastro'}</span>
+                      <span className="cell-secondary">{hospedeDaReserva(r).email || hospedeDaReserva(r).telefone || '—'}</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div className="cell-stack">
+                    <span>{r.acomodacoes?.nome || '—'}</span>
+                    {r.hospedes ? <span className="cell-secondary">{pluralizar(Number(r.hospedes), 'hóspede', 'hóspedes')}</span> : null}
+                  </div>
+                </td>
+                <td><Periodo r={r} /></td>
+                <td className="num">{formatarMoeda(r.valor_total)}</td>
+                <td><StatusBadge status={r.status_reserva} /></td>
+                <td className="actions">{renderAcoes(r)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="list-mobile">
+        {pagination.pageItems.map((r) => (
+          <article key={r.id} className="list-item">
+            <div className="list-item-head">
+              <div className="cell-media">
+                <span className="avatar" aria-hidden="true">{iniciais(hospedeDaReserva(r).nome)}</span>
+                <div className="cell-stack">
+                  <span className="cell-primary">{hospedeDaReserva(r).nome || 'Hóspede sem cadastro'}</span>
+                  <span className="cell-secondary">{r.acomodacoes?.nome || '—'}</span>
+                </div>
+              </div>
+              <StatusBadge status={r.status_reserva} />
+            </div>
+            <dl className="list-item-meta">
+              <div><dt>Check-in</dt><dd>{formatarData(r.data_checkin)}</dd></div>
+              <div><dt>Check-out</dt><dd>{formatarData(r.data_checkout)}</dd></div>
+              <div><dt>Noites</dt><dd>{contarNoites(r.data_checkin, r.data_checkout)}</dd></div>
+              <div><dt>Valor</dt><dd>{formatarMoeda(r.valor_total)}</dd></div>
+            </dl>
+            {renderAcoes(r, true)}
+          </article>
+        ))}
+      </div>
+    </>
   );
 
-  const ReservaCard = ({ r }) => (
-    <div className="dash-card">
-      <h4>{r.acomodacoes?.nome || 'Acomodação'}</h4>
-      <p><strong>Hóspede:</strong> {r.perfis?.nome || '—'}</p>
-      {!modoCliente && r.perfis?.email && <p><strong>E-mail:</strong> {r.perfis.email}</p>}
-      {!modoCliente && r.perfis?.telefone && <p><strong>Telefone:</strong> {r.perfis.telefone}</p>}
-      <p><strong>Check-in:</strong> {formatarData(r.data_checkin)}</p>
-      <p><strong>Check-out:</strong> {formatarData(r.data_checkout)}</p>
-      <p>
-        <span className={`status-badge ${r.status_reserva || 'pendente'}`}>
-          {r.status_reserva || 'pendente'}
-        </span>
-      </p>
-      <div className="dash-card-actions">
-        {modoCliente ? (
-          <button className="view-button" onClick={() => handleVerDetalhesCliente(r)}>
-            <FaEye /> Ver detalhes
-          </button>
-        ) : (
-          <>
-            {r.status_reserva !== 'confirmada' && (
-              <button className="edit-button" onClick={() => handleMudarStatus(r.id, 'confirmada')}>
-                <FaCheck /> Confirmar
+  /* ───────────── Visão cliente: cards ───────────── */
+  const renderCliente = () => (
+    <div className="booking-list">
+      {pagination.pageItems.map((r) => {
+        const noites = contarNoites(r.data_checkin, r.data_checkout);
+        const pendente = r.status_reserva === 'pendente';
+        return (
+          <article key={r.id} className={`booking-card is-${r.status_reserva || 'pendente'}`}>
+            <div className="booking-card-main">
+              <div className="booking-card-title">
+                <span className="booking-card-icon" aria-hidden="true"><FaBed /></span>
+                <div className="cell-stack">
+                  <h3>{r.acomodacoes?.nome || 'Acomodação'}</h3>
+                  <span className="cell-secondary">Reserva feita em {formatarData(r.criado_em)}</span>
+                </div>
+              </div>
+              <StatusBadge status={r.status_reserva} />
+            </div>
+
+            <dl className="booking-card-facts">
+              <div><dt><FaCalendarAlt aria-hidden="true" /> Check-in</dt><dd>{formatarData(r.data_checkin)}</dd></div>
+              <div><dt><FaCalendarAlt aria-hidden="true" /> Check-out</dt><dd>{formatarData(r.data_checkout)}</dd></div>
+              <div><dt><FaUserFriends aria-hidden="true" /> Estadia</dt><dd>{pluralizar(noites, 'noite', 'noites')}{r.hospedes ? ` · ${pluralizar(Number(r.hospedes), 'hóspede', 'hóspedes')}` : ''}</dd></div>
+              <div><dt>Total</dt><dd className="booking-card-total">{formatarMoeda(r.valor_total)}</dd></div>
+            </dl>
+
+            <div className="booking-card-actions">
+              {pendente && (
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => pagar(r)} disabled={pagando}>
+                  <FaCreditCard /> Concluir pagamento
+                </button>
+              )}
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelecionada(r)}>
+                Ver detalhes
               </button>
-            )}
-            {r.status_reserva !== 'cancelada' && (
-              <button className="delete-button" onClick={() => handleCancelar(r.id)}>
-                <FaTimes /> Cancelar
-              </button>
-            )}
-          </>
-        )}
-      </div>
+            </div>
+          </article>
+        );
+      })}
     </div>
   );
 
+  /* ───────────── Modal de detalhes ───────────── */
+  const renderDetalhes = () => {
+    const r = selecionada;
+    const noites = contarNoites(r.data_checkin, r.data_checkout);
+    const ocupado = acaoEmAndamento === r.id || pagando;
+    const status = r.status_reserva || 'pendente';
+
+    const footer = modoCliente ? (
+      <>
+        <button type="button" className="btn btn-secondary" onClick={() => setSelecionada(null)} disabled={ocupado}>Fechar</button>
+        {status === 'pendente' && (
+          <>
+            <button type="button" className="btn btn-danger-soft" onClick={() => mudarStatus(r, 'cancelada')} disabled={ocupado}>
+              Cancelar reserva
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => pagar(r)} disabled={ocupado}>
+              {pagando ? <><FaSyncAlt className="spin" /> Redirecionando…</> : <>Concluir pagamento <FaArrowRight /></>}
+            </button>
+          </>
+        )}
+      </>
+    ) : (
+      <>
+        <button type="button" className="btn btn-secondary" onClick={() => setSelecionada(null)} disabled={ocupado}>Fechar</button>
+        {status !== 'cancelada' && (
+          <button type="button" className="btn btn-danger-soft" onClick={() => mudarStatus(r, 'cancelada')} disabled={ocupado}>
+            <FaTimes /> Cancelar
+          </button>
+        )}
+        {status !== 'confirmada' && (
+          <button type="button" className="btn btn-success" onClick={() => mudarStatus(r, 'confirmada')} disabled={ocupado}>
+            <FaCheck /> Confirmar
+          </button>
+        )}
+      </>
+    );
+
+    return (
+      <Modal
+        title={r.acomodacoes?.nome || 'Detalhes da reserva'}
+        subtitle={`${formatarData(r.data_checkin)} a ${formatarData(r.data_checkout)} · ${pluralizar(noites, 'noite', 'noites')}`}
+        icon={FaCalendarAlt}
+        onClose={() => setSelecionada(null)}
+        busy={ocupado}
+        footer={footer}
+      >
+        {modoCliente && status === 'pendente' && (
+          <div className="modal-alert">
+            <Alert tone="warning" title="Pagamento pendente">
+              Conclua o pagamento para garantir sua reserva. Reservas não pagas são canceladas automaticamente.
+            </Alert>
+          </div>
+        )}
+        {modoCliente && status === 'confirmada' && (
+          <div className="modal-alert">
+            <Alert tone="success" title="Reserva confirmada!">
+              Enviamos um e-mail de <strong className="inline">paraisonativo@gmail.com</strong> com os detalhes do check-in e as regras da pousada.
+            </Alert>
+          </div>
+        )}
+        {modoCliente && status === 'cancelada' && (
+          <div className="modal-alert">
+            <Alert tone="danger" title="Reserva cancelada">Esta reserva não está mais ativa.</Alert>
+          </div>
+        )}
+
+        {!modoCliente && (
+          <div className="detail-group">
+            <p className="detail-group-title">Hóspede</p>
+            <DetailList items={[
+              { label: 'Nome', value: hospedeDaReserva(r).nome || '—' },
+              { label: 'Documento', value: hospedeDaReserva(r).documento || '—' },
+              { label: 'E-mail', value: hospedeDaReserva(r).email ? <a href={`mailto:${hospedeDaReserva(r).email}`}>{hospedeDaReserva(r).email}</a> : '—' },
+              { label: 'Telefone', value: hospedeDaReserva(r).telefone || '—' },
+              { label: 'Conta no site', value: hospedeDaReserva(r).temConta ? 'Sim' : 'Não (reserva feita pela recepção)' },
+            ]} />
+          </div>
+        )}
+
+        <div className="detail-group">
+          <p className="detail-group-title">Estadia</p>
+          <DetailList items={[
+            { label: 'Check-in', value: `${formatarData(r.data_checkin)}${modoCliente ? ' · a partir das 14h' : ''}` },
+            { label: 'Check-out', value: `${formatarData(r.data_checkout)}${modoCliente ? ' · até as 12h' : ''}` },
+            { label: 'Hóspedes', value: r.hospedes ? pluralizar(Number(r.hospedes), 'hóspede', 'hóspedes') : '—' },
+            { label: 'Status', value: <StatusBadge status={status} /> },
+          ]} />
+        </div>
+
+        <div className="detail-group">
+          <p className="detail-group-title">Pagamento</p>
+          <DetailList items={[
+            { label: 'Valor total', value: <strong>{formatarMoeda(r.valor_total)}</strong> },
+            { label: 'Pagamento', value: <StatusBadge status={r.status_pagamento} kind="pagamento" /> },
+            { label: 'Criada em', value: formatarData(r.criado_em) },
+          ]} />
+        </div>
+
+        {modoCliente && status === 'confirmada' && (
+          <p className="booking-help"><FaEnvelope aria-hidden="true" /> Não recebeu o e-mail? Verifique a caixa de spam.</p>
+        )}
+      </Modal>
+    );
+  };
+
   return (
-    <div className="gerenciar-reservas">
-      <h2 className="component-title">{modoCliente ? 'Minhas Reservas' : 'Reservas'}</h2>
+    <div className="page">
+      <PageHeader
+        title={modoCliente ? 'Minhas reservas' : 'Reservas'}
+        description={modoCliente
+          ? 'Acompanhe o status e os pagamentos das suas estadias.'
+          : 'Confirme, cancele e acompanhe todas as reservas da pousada.'}
+      >
+        <button type="button" className="btn btn-secondary" onClick={() => carregar(true)} disabled={loading}>
+          <FaSyncAlt className={loading ? 'spin' : undefined} /> Atualizar
+        </button>
+        {modoCliente ? (
+          <button type="button" className="btn btn-primary" onClick={irParaReservar}>
+            <FaPlus /> Fazer reserva
+          </button>
+        ) : (
+          <button type="button" className="btn btn-primary" onClick={() => setMostrarCadastro(true)}>
+            <FaPlus /> Nova reserva
+          </button>
+        )}
+      </PageHeader>
+
+      {erro && <Alert tone="danger">{erro}</Alert>}
+
+      <section className="card">
+        <div className="toolbar">
+          {!modoCliente && (
+            <SearchInput
+              value={busca}
+              onChange={setBusca}
+              placeholder="Buscar hóspede, CPF ou acomodação"
+              label="Buscar reservas"
+            />
+          )}
+          <FilterTabs
+            label="Filtrar por status"
+            value={filtro}
+            onChange={setFiltro}
+            options={FILTROS.map((f) => ({ ...f, count: loading ? null : contagem[f.value] }))}
+          />
+        </div>
+
+        {loading ? (
+          <TableSkeleton rows={6} cols={modoCliente ? 4 : 6} />
+        ) : semResultados ? (
+          renderVazio()
+        ) : modoCliente ? (
+          renderCliente()
+        ) : (
+          renderAdmin()
+        )}
+
+        <Pagination pagination={pagination} label={filtradas.length === 1 ? 'reserva' : 'reservas'} />
+      </section>
 
       {mostrarCadastro && !modoCliente && (
         <CadastroReserva
           onClose={() => setMostrarCadastro(false)}
-          onSuccess={() => { setMostrarCadastro(false); carregar(); }}
+          onSuccess={() => { setMostrarCadastro(false); carregar(true); toast.success('Reserva criada com sucesso.'); }}
         />
       )}
 
-      <div className="controls-row">
-        {['todas', 'confirmada', 'pendente', 'cancelada'].map(f => (
-          <button
-            key={f}
-            onClick={() => setFiltro(f)}
-            className={`filter-button ${filtro === f ? 'active' : ''}`}
-          >
-            {f === 'todas' ? 'Todas' : f}
-          </button>
-        ))}
-        <button onClick={() => carregar(true)} className="btn-refresh-small">
-          <FaSyncAlt /> Atualizar
-        </button>
-        {modoCliente ? (
-          <button onClick={() => { window.location.href = '/dashboard?page=reservar'; }} className="btn-reservar-more">
-            <FaPlus /> Reservar mais
-          </button>
-        ) : (
-          <button onClick={() => setMostrarCadastro(true)} className="btn-nova-reserva">
-            <FaPlus /> Nova Reserva
-          </button>
-        )}
-      </div>
-
-      {erro && <div className="error-message"><span className="error-icon"><FaExclamationTriangle /></span>{erro}</div>}
-
-      {loading ? (
-        <p className="loading-text">Carregando...</p>
-      ) : reservasFiltradas.length === 0 ? (
-        <div className="empty-state">
-          <p>Nenhuma reserva encontrada.</p>
-        </div>
-      ) : (
-        <>
-          <div className="dash-table-desktop dash-table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Hóspede</th>
-                  <th>Acomodação</th>
-                  <th>Check-in</th>
-                  <th>Check-out</th>
-                  <th>Status</th>
-                  <th>Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {reservasNaPagina.map(r => <ReservaRow key={r.id} r={r} />)}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="dash-cards-mobile">
-            {reservasNaPagina.map(r => <ReservaCard key={r.id} r={r} />)}
-          </div>
-
-          {reservasFiltradas.length > itensPorPagina && (
-            <div className="pagination-container">
-              <button
-                className="pagination-button pagination-prev"
-                onClick={() => irParaPagina(paginaAtual - 1)}
-                disabled={paginaAtual === 1}
-              >
-                ← Anterior
-              </button>
-              <div className="pagination-summary">
-                <strong>Página {paginaValida} de {totalPaginas}</strong>
-                <span>({reservasFiltradas.length} reservas)</span>
-              </div>
-              <button
-                className="pagination-button pagination-next"
-                onClick={() => irParaPagina(paginaAtual + 1)}
-                disabled={paginaAtual === totalPaginas}
-              >
-                Próximo →
-              </button>
-            </div>
-          )}
-        </>
-      )}
-
-      {/* Modal de detalhes — admin */}
-      {modalVisualizarAberto && reservaSelecionada && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <h3 className="modal-title">Detalhes da Reserva</h3>
-            <div className="modal-body">
-              <p><strong>Nome:</strong> {reservaSelecionada.perfis?.nome || '—'}</p>
-              <p><strong>Documento:</strong> {reservaSelecionada.perfis?.documento || '—'}</p>
-              <p><strong>E-mail:</strong> {reservaSelecionada.perfis?.email || '—'}</p>
-              <p><strong>Telefone:</strong> {reservaSelecionada.perfis?.telefone || '—'}</p>
-              <p><strong>Acomodação:</strong> {reservaSelecionada.acomodacoes?.nome || '—'}</p>
-              <p><strong>Check-in:</strong> {formatarData(reservaSelecionada.data_checkin)}</p>
-              <p><strong>Check-out:</strong> {formatarData(reservaSelecionada.data_checkout)}</p>
-              <p><strong>Status:</strong> {reservaSelecionada.status_reserva || '—'}</p>
-              <p><strong>Status pagamento:</strong> {reservaSelecionada.status_pagamento || 'pendente'}</p>
-              <p><strong>Valor total:</strong> {reservaSelecionada.valor_total ?? '—'}</p>
-              <p><strong>Criado em:</strong> {formatarData(reservaSelecionada.criado_em || '—')}</p>
-            </div>
-            <button className="btn-fechar" onClick={() => setModalVisualizarAberto(false)}>Fechar</button>
-          </div>
-        </div>
-      )}
-
-      {/* Modal de status — cliente */}
-      {modalClienteAberto && reservaCliente && (
-        <div className="modal-overlay" onClick={() => setModalClienteAberto(false)}>
-          <div className="modal-status-cliente" onClick={e => e.stopPropagation()}>
-            <button
-              className="modal-status-fechar"
-              onClick={() => setModalClienteAberto(false)}
-              aria-label="Fechar"
-            >
-              <FaXmark />
-            </button>
-
-            {reservaCliente.status_reserva === 'pendente' ? (
-              <div className="mrc-panel pendente">
-                <div className="mrc-header">
-                  <FaCircleExclamation className="mrc-icone" />
-                  <div>
-                    <strong>Reserva pendente de pagamento</strong>
-                    <p>Conclua o pagamento ou cancele para fazer uma nova reserva.</p>
-                  </div>
-                </div>
-                <table className="mrc-tabela">
-                  <tbody>
-                    <tr><td>Acomodação</td><td>{reservaCliente.acomodacoes?.nome}</td></tr>
-                    <tr><td>Check-in</td><td>{formatarData(reservaCliente.data_checkin)} às 14h</td></tr>
-                    <tr><td>Check-out</td><td>{formatarData(reservaCliente.data_checkout)} às 12h</td></tr>
-                    <tr><td>Hóspedes</td><td>{reservaCliente.hospedes} hóspede(s)</td></tr>
-                    <tr><td>Valor total</td><td><strong>{formatarMoeda(reservaCliente.valor_total)}</strong></td></tr>
-                  </tbody>
-                </table>
-                {erroModal && <p className="mrc-erro">{erroModal}</p>}
-                <div className="mrc-acoes">
-                  <button className="mrc-btn-pagar" onClick={handlePagarModal} disabled={loadingAcao}>
-                    {loadingAcao ? 'Aguarde...' : 'Concluir pagamento →'}
-                  </button>
-                  <button className="mrc-btn-cancelar" onClick={handleCancelarModal} disabled={loadingAcao}>
-                    Cancelar reserva
-                  </button>
-                </div>
-              </div>
-
-            ) : reservaCliente.status_reserva === 'confirmada' ? (
-              <div className="mrc-panel confirmada">
-                <div className="mrc-header">
-                  <FaCircleCheck className="mrc-icone" />
-                  <div>
-                    <strong>Reserva confirmada!</strong>
-                    <p>Seu pagamento foi aprovado. A pousada foi notificada da sua chegada.</p>
-                  </div>
-                </div>
-                <table className="mrc-tabela">
-                  <tbody>
-                    <tr><td>Acomodação</td><td>{reservaCliente.acomodacoes?.nome}</td></tr>
-                    <tr><td>Check-in</td><td>{formatarData(reservaCliente.data_checkin)} às 14h</td></tr>
-                    <tr><td>Check-out</td><td>{formatarData(reservaCliente.data_checkout)} às 12h</td></tr>
-                    <tr><td>Hóspedes</td><td>{reservaCliente.hospedes} hóspede(s)</td></tr>
-                    <tr><td>Valor total</td><td><strong>{formatarMoeda(reservaCliente.valor_total)}</strong></td></tr>
-                  </tbody>
-                </table>
-                <div className="mrc-email-info">
-                  <FaEnvelope />
-                  <p>
-                    Verifique sua caixa de entrada por um e-mail enviado de{' '}
-                    <strong>paraisonativo@gmail.com</strong> com todos os detalhes do seu check-in,
-                    regras e informações da pousada.
-                  </p>
-                </div>
-              </div>
-
-            ) : (
-              <div className="mrc-panel cancelada">
-                <div className="mrc-header">
-                  <div>
-                    <strong>Reserva cancelada</strong>
-                    <p>Esta reserva foi cancelada e não está mais ativa.</p>
-                  </div>
-                </div>
-                <table className="mrc-tabela">
-                  <tbody>
-                    <tr><td>Acomodação</td><td>{reservaCliente.acomodacoes?.nome}</td></tr>
-                    <tr><td>Check-in</td><td>{formatarData(reservaCliente.data_checkin)}</td></tr>
-                    <tr><td>Check-out</td><td>{formatarData(reservaCliente.data_checkout)}</td></tr>
-                    <tr><td>Valor total</td><td>{formatarMoeda(reservaCliente.valor_total)}</td></tr>
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {selecionada && renderDetalhes()}
     </div>
   );
 };

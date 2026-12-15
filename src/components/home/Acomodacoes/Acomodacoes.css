@@ -526,3 +526,40 @@
   .photo-modal-nav.left  { left: 4px; }
   .photo-modal-nav.right { right: 4px; }
 }
+
+/* ── Preço no rodapé do card ── */
+.accom-footer { gap: 12px; }
+.accom-footer-info { display: flex; flex-direction: column; gap: 2px; }
+.accom-price {
+  font-family: 'Inter', sans-serif;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+.accom-price strong {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+/* ── Paginação da vitrine ── */
+.accommodation-section .pagination {
+  max-width: 1200px;
+  margin: 8px auto 0;
+}
+.accommodation-section .section-header { margin-bottom: 48px; }
+
+/* ── Card sem foto ── */
+.accom-sem-foto {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--bg-sand);
+  color: var(--text-secondary);
+  font-family: 'Inter', sans-serif;
+  font-size: 0.85rem;
+}
+.accom-sem-foto svg { font-size: 1.6rem; opacity: 0.6; }
