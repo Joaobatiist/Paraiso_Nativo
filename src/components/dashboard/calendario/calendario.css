@@ -96,6 +96,80 @@
 .lg-range  { background: var(--pn-blue-50); border: 1px solid var(--pn-blue-100); }
 .lg-pacote { background: var(--pn-sun-50); border: 1px solid var(--pn-sun-100); }
 
+/* ── Feriados e datas comemorativas ── */
+.cal-dia.is-feriado,
+.cal-dia.is-comemorativa { font-weight: 700; }
+.cal-dia.is-feriado { color: var(--pn-danger-600); }
+.cal-dia.is-feriado::before,
+.cal-dia.is-comemorativa::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--pn-danger-600);
+}
+.cal-dia.is-comemorativa::before { background: var(--pn-sun-600); }
+.cal-dia.is-past.is-feriado { color: var(--pn-n-300); }
+.cal-dia.is-past::before { opacity: 0.4; }
+.cal-dia.is-selected.is-feriado { color: #fff; }
+.cal-dia.is-selected::before { background: #fff; }
+.lg-feriado,
+.lg-comemorativa { border-radius: 50% !important; width: 8px !important; height: 8px !important; }
+.lg-feriado      { background: var(--pn-danger-600); }
+.lg-comemorativa { background: var(--pn-sun-600); }
+
+.cal-especiais {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.cal-especiais li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--pn-radius-pill);
+  font-size: var(--pn-fs-xs);
+  background: var(--pn-sun-50);
+  color: var(--pn-sun-800);
+}
+.cal-especiais li.is-feriado { background: var(--pn-danger-50); color: var(--pn-danger-700); }
+.cal-especiais strong { font-variant-numeric: tabular-nums; }
+.cal-limite { margin-top: 12px; font-size: var(--pn-fs-xs); color: var(--pn-text-subtle); }
+
+/* ── Repetições do pacote ── */
+.cal-repeticoes {
+  border: 1px solid var(--pn-border);
+  border-radius: var(--pn-radius-md);
+  background: var(--pn-surface-muted);
+  padding: 10px 12px;
+  font-size: var(--pn-fs-sm);
+}
+.cal-repeticoes p { font-weight: 600; margin-bottom: 6px; }
+.cal-repeticoes ul {
+  list-style: none;
+  max-height: 160px;
+  overflow-y: auto;
+  display: grid;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+  color: var(--pn-text-muted);
+}
+.cal-repeticoes li.is-conflito { color: var(--pn-text-subtle); text-decoration: line-through; }
+.cal-repeticoes em {
+  margin-left: 6px;
+  font-style: normal;
+  font-size: var(--pn-fs-xs);
+  text-decoration: none;
+  display: inline-block;
+  color: var(--pn-warning-700);
+}
+
 /* ── Formulário ── */
 .cal-form { position: sticky; top: calc(var(--pn-header-h) + 16px); }
 

@@ -9,7 +9,7 @@ import { perfilService } from '@services/perfilService';
 import { calcularReservaService } from '@services/calcularReservaService';
 import { mascaraCPF, mascaraTelefone, apenasLetras } from '@utils/masks';
 import { validate } from '@utils/validators';
-import { hoje, formatarMoeda, contarNoites, pluralizar } from '@utils/formatters';
+import { hoje, formatarMoeda, contarNoites, pluralizar, dataMaximaReserva } from '@utils/formatters';
 import { Modal, FormField, Alert } from '@components/ui';
 import {
   calcularDiariaPorHospedes, hospedesExtras, ACRESCIMO_POR_HOSPEDE, HOSPEDES_INCLUSOS,
@@ -211,10 +211,10 @@ const CadastroReserva = ({ onClose, onSuccess }) => {
               </select>
             </FormField>
             <FormField label="Check-in" required icon={FaCalendarAlt} error={errors.data_checkin} htmlFor="nr-data_checkin">
-              <input className="input has-icon" type="date" min={hoje()} {...bind('data_checkin')} />
+              <input className="input has-icon" type="date" min={hoje()} max={dataMaximaReserva()} {...bind('data_checkin')} />
             </FormField>
             <FormField label="Check-out" required icon={FaCalendarAlt} error={errors.data_checkout} htmlFor="nr-data_checkout">
-              <input className="input has-icon" type="date" min={form.data_checkin || hoje()} {...bind('data_checkout')} />
+              <input className="input has-icon" type="date" min={form.data_checkin || hoje()} max={dataMaximaReserva()} {...bind('data_checkout')} />
             </FormField>
             <FormField label="Hóspedes" icon={FaUsers} htmlFor="nr-hospedes" hint={acomodacao ? `Capacidade: até ${capacidade}` : undefined}>
               <select className="select has-icon" {...bind('hospedes')}>

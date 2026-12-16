@@ -30,9 +30,21 @@ const LoginForm = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
 
+  // Se veio do botão "Reservar" da home, volta direto para a reserva escolhida após entrar.
+  const destinoPosLogin = (() => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.get('acomodacao')) return '/dashboard';
+    const repassar = new URLSearchParams({ page: 'reservar' });
+    ['acomodacao', 'checkin', 'checkout', 'hospedes'].forEach((k) => {
+      const v = params.get(k);
+      if (v) repassar.set(k, v);
+    });
+    return `/dashboard?${repassar}`;
+  })();
+
   useEffect(() => {
-    if (user) navigate('/dashboard');
-  }, [user, navigate]);
+    if (user) navigate(destinoPosLogin);
+  }, [user, navigate, destinoPosLogin]);
 
   useEffect(() => {
     if (bloqueioTempo <= 0) {
@@ -127,7 +139,7 @@ const LoginForm = () => {
         const { error } = await supabase.auth.signInWithPassword({ email, password: senha });
         if (error) throw new Error(error.message);
         setAuthForm((prev) => ({ ...prev, senha: '', confirmarSenha: '' }));
-        navigate('/dashboard');
+        navigate(destinoPosLogin);
         return;
       }
 
@@ -144,7 +156,7 @@ const LoginForm = () => {
         setAuthForm((prev) => ({ ...prev, senha: '', confirmarSenha: '' }));
         return;
       }
-      navigate('/dashboard');
+      navigate(destinoPosLogin);
     } catch (err) {
       const mensagem = err.message || 'E-mail ou senha incorretos.';
       if (mensagem.includes('Muitas tentativas')) {

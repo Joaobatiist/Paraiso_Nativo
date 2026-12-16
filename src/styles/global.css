@@ -58,8 +58,8 @@
   --pn-text-subtle:   var(--pn-n-500);
 
   /* ── Tipografia ── */
-  --pn-font-sans:  'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --pn-font-serif: 'Playfair Display', Georgia, serif;
+  --pn-font-sans:  'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --pn-font-serif: var(--pn-font-sans); /* títulos: mesma fonte arredondada */
   --pn-fs-xs:   0.75rem;   /* 12 */
   --pn-fs-sm:   0.8125rem; /* 13 */
   --pn-fs-md:   0.875rem;  /* 14 */

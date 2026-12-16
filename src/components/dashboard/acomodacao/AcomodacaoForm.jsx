@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { FormField, Alert } from '@components/ui';
+import { ComodidadesSeletor } from '@components/ui/Comodidades';
 import { ACOMODACAO_STATUS_OPCOES } from '@utils/status';
 import { ACOMODACAO_VAZIA, formParaPayload } from './acomodacaoForm.utils';
 
@@ -58,9 +59,19 @@ const AcomodacaoForm = ({ formId, initial = ACOMODACAO_VAZIA, onSubmit, onBusyCh
             <input id={`${formId}-nome`} className="input" value={form.nome} onChange={set('nome')} placeholder="Ex.: Chalé Ipê Amarelo" />
           </FormField>
           <FormField label="Descrição" htmlFor={`${formId}-descricao`} hint="Aparece no site para os hóspedes.">
-            <textarea id={`${formId}-descricao`} className="textarea" rows={3} value={form.descricao} onChange={set('descricao')} placeholder="Descreva a acomodação, comodidades e diferenciais…" />
+            <textarea id={`${formId}-descricao`} className="textarea" rows={3} value={form.descricao} onChange={set('descricao')} placeholder="Descreva o ambiente e os diferenciais…" />
           </FormField>
         </div>
+      </div>
+
+      <div className="form-section">
+        <p className="form-section-title">Comodidades</p>
+        <p className="form-section-hint">Marque o que a acomodação oferece. Aparece no site como ícones para o hóspede.</p>
+        <ComodidadesSeletor
+          idPrefix={`${formId}-comod`}
+          value={form.comodidades}
+          onChange={(comodidades) => { setForm((prev) => ({ ...prev, comodidades })); setErroGeral(''); }}
+        />
       </div>
 
       <div className="form-section">

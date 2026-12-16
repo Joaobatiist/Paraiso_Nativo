@@ -2,7 +2,7 @@
 /** Regra de preço por hóspede: a diária cobre HOSPEDES_INCLUSOS pessoas;
  *  cada pessoa a mais soma ACRESCIMO_POR_HOSPEDE por noite. Altere aqui para mudar no site todo. */
 export const HOSPEDES_INCLUSOS = 2;
-export const ACRESCIMO_POR_HOSPEDE = 50;
+export const ACRESCIMO_POR_HOSPEDE = 80;
 
 /** Quantas pessoas pagam acréscimo. */
 export const hospedesExtras = (hospedes) => Math.max(0, (Number(hospedes) || 1) - HOSPEDES_INCLUSOS);

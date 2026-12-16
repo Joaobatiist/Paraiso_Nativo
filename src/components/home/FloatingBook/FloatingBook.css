@@ -9,7 +9,7 @@
   padding: 14px 26px;
   background: var(--orange);
   color: #ffffff;
-  font-family: 'Inter', sans-serif;
+  font-family: var(--pn-font-sans);
   font-size: 0.88rem;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -39,4 +39,12 @@
   .floating-book {
     padding: 14px 16px;
   }
+}
+
+/* Escondido enquanto o rodapé está na tela */
+.floating-book.is-hidden {
+  opacity: 0;
+  transform: translateY(16px) scale(0.96);
+  pointer-events: none;
+  animation: none;
 }

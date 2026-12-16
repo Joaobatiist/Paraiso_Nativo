@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FaChevronLeft, FaChevronRight, FaTags, FaTrashAlt, FaSpinner, FaCheck, FaBed, FaSearch } from 'react-icons/fa';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FaChevronLeft, FaChevronRight, FaTags, FaTrashAlt, FaSpinner, FaCheck, FaBed, FaSearch, FaRedo } from 'react-icons/fa';
 import { pacotePromoService } from '@services/pacotePromoService';
 import { acomodacaoService } from '@services/acomodacaoService';
 import { PageHeader, EmptyState, Alert, FormField, Pagination, TableSkeleton, SearchInput } from '@components/ui';
 import { usePagination } from '@hooks/usePagination';
 import { useConfirm, useToast } from '@hooks/useFeedback';
-import { formatarData, formatarMoeda, hoje, contarNoites, pluralizar } from '@utils/formatters';
+import { formatarData, formatarMoeda, hoje, contarNoites, pluralizar, dataMaximaReserva } from '@utils/formatters';
+import { datasEspeciaisNoPeriodo, mapaDatasEspeciais } from '@utils/feriados';
+import { RECORRENCIAS, gerarPeriodos } from '@utils/pacoteRecorrencia';
 import { normalizarBusca } from '@utils/status';
 import './calendario.css';
 
@@ -39,6 +41,9 @@ const Calendario = () => {
   const [erroForm, setErroForm] = useState('');
   const [filtroAcom, setFiltroAcom] = useState('todas');
   const [busca, setBusca] = useState('');
+  const [recorrencia, setRecorrencia] = useState('nenhuma');
+  const [repeticoes, setRepeticoes] = useState(4);
+  const formRef = useRef(null);
 
   const carregarDados = useCallback(async () => {
     setCarregando(true);
@@ -60,6 +65,7 @@ const Calendario = () => {
   useEffect(() => { carregarDados(); }, [carregarDados]);
 
   const dataHoje = hoje();
+  const dataMax = dataMaximaReserva();
   const [selIni, selFim] = dataInicio && dataFim
     ? [dataInicio, dataFim].sort()
     : [dataInicio, dataInicio];
@@ -78,7 +84,7 @@ const Calendario = () => {
   );
 
   const selecionarDia = (iso) => {
-    if (iso < dataHoje) return;
+    if (iso < dataHoje || iso > dataMax) return;
     setErroForm('');
     if (!dataInicio || dataFim) {
       setDataInicio(iso);
@@ -90,8 +96,45 @@ const Calendario = () => {
     }
   };
 
+  // Não deixa navegar além do último mês reservável (1 ano e meio à frente).
+  const ultimoInicioPermitido = (() => {
+    const [a, m] = dataMax.split('-').map(Number);
+    return new Date(a, m - 1 - (MESES_VISIVEIS - 1), 1);
+  })();
+  const podeAvancar = inicioVisivel < ultimoInicioPermitido;
   const navegar = (delta) => {
-    setInicioVisivel((d) => new Date(d.getFullYear(), d.getMonth() + delta, 1));
+    setInicioVisivel((d) => {
+      const novo = new Date(d.getFullYear(), d.getMonth() + delta, 1);
+      return novo > ultimoInicioPermitido ? ultimoInicioPermitido : novo;
+    });
+  };
+
+  /* ── Repetição ── */
+  const geracao = useMemo(() => gerarPeriodos({
+    inicio: selIni, fim: dataFim ? selFim : null, recorrencia, repeticoes,
+    dataMaxima: dataMax, existentes: pacotesDaAcomodacao,
+  }), [selIni, selFim, dataFim, recorrencia, repeticoes, dataMax, pacotesDaAcomodacao]);
+  const maxRepeticoes = useMemo(() => (
+    recorrencia === 'nenhuma' || !dataFim ? 1
+      : gerarPeriodos({ inicio: selIni, fim: selFim, recorrencia, repeticoes: 500, dataMaxima: dataMax }).periodos.length || 1
+  ), [selIni, selFim, dataFim, recorrencia, dataMax]);
+  const periodosNovos = geracao.periodos.filter((p) => !p.conflito);
+  const periodosIgnorados = geracao.periodos.length - periodosNovos.length;
+
+  const repetirPacote = (pacote) => {
+    setAcomodacaoId(pacote.acomodacao_id);
+    setDataInicio(String(pacote.data_inicial).slice(0, 10));
+    setDataFim(String(pacote.data_final).slice(0, 10));
+    setDescricao(pacote.descricao || '');
+    setValor(String(pacote.valor ?? ''));
+    setRecorrencia('anual');
+    setRepeticoes(2);
+    setErroForm('');
+    const [a, m] = String(pacote.data_inicial).slice(0, 7).split('-').map(Number);
+    const inicio = new Date(a, m - 1, 1);
+    setInicioVisivel(inicio > ultimoInicioPermitido ? ultimoInicioPermitido : inicio);
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    toast.info('Pacote carregado. Ajuste a repetição e salve.');
   };
 
   const resetar = () => {
@@ -100,6 +143,8 @@ const Calendario = () => {
     setValor('');
     setDescricao('');
     setErroForm('');
+    setRecorrencia('nenhuma');
+    setRepeticoes(4);
   };
 
   const salvarPacote = async (e) => {
@@ -108,18 +153,23 @@ const Calendario = () => {
     if (!dataInicio || !dataFim) return setErroForm('Selecione no calendário a data inicial e a final.');
     if (!valor || Number(valor) <= 0) return setErroForm('Informe o valor total do pacote.');
     if (!descricao.trim()) return setErroForm('Dê um nome ao pacote (ex.: Pacote de Réveillon).');
+    if (selFim > dataMax) return setErroForm(`O pacote deve terminar até ${formatarData(dataMax)} (limite de reservas).`);
+    if (recorrencia !== 'nenhuma') {
+      if (geracao.erro) return setErroForm(geracao.erro);
+      if (periodosNovos.length === 0) return setErroForm('Todas as repetições já têm pacote cadastrado nesta acomodação.');
+    }
 
     setSalvando(true);
     setErroForm('');
     try {
-      await pacotePromoService.criar({
-        acomodacao_id: acomodacaoId,
-        data_inicial: selIni,
-        data_final: selFim,
-        valor: parseFloat(valor),
-        descricao: descricao.trim(),
-      });
-      toast.success('Pacote promocional criado.');
+      const base = { acomodacao_id: acomodacaoId, valor: parseFloat(valor), descricao: descricao.trim() };
+      if (recorrencia === 'nenhuma') {
+        await pacotePromoService.criar({ ...base, data_inicial: selIni, data_final: selFim });
+        toast.success('Pacote promocional criado.');
+      } else {
+        await pacotePromoService.criarVarios(periodosNovos.map((p) => ({ ...base, data_inicial: p.data_inicial, data_final: p.data_final })));
+        toast.success(`${pluralizar(periodosNovos.length, 'pacote criado', 'pacotes criados')}${periodosIgnorados ? ` (${periodosIgnorados} já existia${periodosIgnorados > 1 ? 'm' : ''})` : ''}.`);
+      }
       resetar();
       await carregarDados();
     } catch {
@@ -160,6 +210,13 @@ const Calendario = () => {
 
   const pagination = usePagination(pacotesFiltrados, { resetKey: `${filtroAcom}|${busca}` });
 
+  /* ── Feriados e datas comemorativas dos meses visíveis ── */
+  const fimVisivel = new Date(inicioVisivel.getFullYear(), inicioVisivel.getMonth() + MESES_VISIVEIS - 1, 1);
+  const isoIniVisivel = isoLocal(inicioVisivel);
+  const isoFimVisivel = isoLocal(new Date(fimVisivel.getFullYear(), fimVisivel.getMonth() + 1, 0));
+  const especiaisVisiveis = useMemo(() => datasEspeciaisNoPeriodo(isoIniVisivel, isoFimVisivel), [isoIniVisivel, isoFimVisivel]);
+  const mapaEspeciais = useMemo(() => mapaDatasEspeciais(isoIniVisivel, isoFimVisivel), [isoIniVisivel, isoFimVisivel]);
+
   /* ── Renderização de um mês ── */
   const renderMes = (offset) => {
     const base = new Date(inicioVisivel.getFullYear(), inicioVisivel.getMonth() + offset, 1);
@@ -179,12 +236,18 @@ const Calendario = () => {
           {Array.from({ length: diasNoMes }, (_, i) => i + 1).map((dia) => {
             const iso = isoLocal(new Date(ano, mes, dia));
             const passado = iso < dataHoje;
+            const foraDoLimite = iso > dataMax;
+            const especiais = mapaEspeciais.get(iso) || [];
+            const ehFeriado = especiais.some((d) => d.tipo === 'feriado');
+            const nomesEspeciais = especiais.map((d) => d.nome).join(' · ');
             const ehInicio = iso === selIni;
             const ehFim = dataFim && iso === selFim;
             const noIntervalo = dataFim && iso > selIni && iso < selFim;
             const classes = [
               'cal-dia',
-              passado && 'is-past',
+              (passado || foraDoLimite) && 'is-past',
+              ehFeriado && 'is-feriado',
+              !ehFeriado && especiais.length > 0 && 'is-comemorativa',
               iso === dataHoje && 'is-today',
               (ehInicio || ehFim) && 'is-selected',
               noIntervalo && 'is-range',
@@ -195,10 +258,11 @@ const Calendario = () => {
                 key={iso}
                 type="button"
                 className={classes}
-                disabled={passado}
+                disabled={passado || foraDoLimite}
                 onClick={() => selecionarDia(iso)}
                 aria-pressed={Boolean(ehInicio || ehFim || noIntervalo)}
-                aria-label={`${dia} de ${MESES[mes]} de ${ano}`}
+                aria-label={`${dia} de ${MESES[mes]} de ${ano}${nomesEspeciais ? ` — ${nomesEspeciais}` : ''}`}
+                title={nomesEspeciais || undefined}
               >
                 {dia}
               </button>
@@ -209,14 +273,13 @@ const Calendario = () => {
     );
   };
 
-  const fimVisivel = new Date(inicioVisivel.getFullYear(), inicioVisivel.getMonth() + MESES_VISIVEIS - 1, 1);
   const noites = dataInicio && dataFim ? contarNoites(selIni, selFim) : 0;
 
   return (
     <div className="page">
       <PageHeader
         title="Pacotes promocionais"
-        description="Defina um valor fechado para períodos especiais (feriados, temporada). Ele substitui as diárias desses dias no cálculo da reserva."
+        description="Defina um valor fechado para períodos especiais (feriados, temporada) e, se quiser, repita toda semana, mês ou ano. Ele substitui as diárias desses dias no cálculo da reserva."
       />
 
       {erro && <Alert tone="danger">{erro}</Alert>}
@@ -234,7 +297,7 @@ const Calendario = () => {
               <span className="cal-nav-label">
                 {MESES[inicioVisivel.getMonth()].slice(0, 3)} {inicioVisivel.getFullYear()} – {MESES[fimVisivel.getMonth()].slice(0, 3)} {fimVisivel.getFullYear()}
               </span>
-              <button type="button" className="btn btn-icon" onClick={() => navegar(1)} aria-label="Próximo mês"><FaChevronRight /></button>
+              <button type="button" className="btn btn-icon" onClick={() => navegar(1)} disabled={!podeAvancar} aria-label="Próximo mês"><FaChevronRight /></button>
             </div>
           </div>
           <div className="card-body">
@@ -245,12 +308,24 @@ const Calendario = () => {
               <span><i className="lg-sel" /> Selecionado</span>
               <span><i className="lg-range" /> Período</span>
               {acomodacaoId && <span><i className="lg-pacote" /> Já tem pacote</span>}
+              <span><i className="lg-feriado" /> Feriado</span>
+              <span><i className="lg-comemorativa" /> Data comemorativa</span>
             </div>
+            {especiaisVisiveis.length > 0 && (
+              <ul className="cal-especiais" aria-label="Feriados e datas comemorativas no período exibido">
+                {especiaisVisiveis.map((d) => (
+                  <li key={`${d.data}-${d.nome}`} className={`is-${d.tipo}`}>
+                    <strong>{formatarData(d.data).slice(0, 5)}</strong> {d.nome}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="cal-limite">Reservas e pacotes vão até {formatarData(dataMax)} (1 ano e meio à frente).</p>
           </div>
         </section>
 
         {/* ── Formulário ── */}
-        <section className="card cal-form">
+        <section className="card cal-form" ref={formRef}>
           <div className="card-header">
             <div>
               <h3>2. Detalhes do pacote</h3>
@@ -290,12 +365,46 @@ const Calendario = () => {
               <input id="pac-valor" className="input" type="number" min={0} step="0.01" inputMode="decimal" value={valor} onChange={(e) => { setValor(e.target.value); setErroForm(''); }} placeholder="Ex.: 1.200,00" />
             </FormField>
 
+            <div className="form-grid">
+              <FormField label="Repetir pacote" htmlFor="pac-rec" icon={FaRedo}>
+                <select id="pac-rec" className="select has-icon" value={recorrencia} onChange={(e) => { setRecorrencia(e.target.value); setErroForm(''); }}>
+                  {RECORRENCIAS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+                </select>
+              </FormField>
+              {recorrencia !== 'nenhuma' && (
+                <FormField label="Quantas vezes" htmlFor="pac-rep" hint={dataFim ? `Máx. ${maxRepeticoes} até ${formatarData(dataMax)}` : 'Conta o período escolhido'}>
+                  <input id="pac-rep" className="input" type="number" min={1} max={maxRepeticoes} value={repeticoes}
+                    onChange={(e) => { setRepeticoes(Math.min(maxRepeticoes, Math.max(1, Number(e.target.value) || 1))); setErroForm(''); }} />
+                </FormField>
+              )}
+            </div>
+
+            {recorrencia !== 'nenhuma' && dataFim && (
+              geracao.erro ? <Alert tone="warning">{geracao.erro}</Alert> : (
+                <div className="cal-repeticoes">
+                  <p>
+                    {pluralizar(periodosNovos.length, 'pacote será criado', 'pacotes serão criados')}
+                    {periodosIgnorados > 0 && ` · ${periodosIgnorados} já existe${periodosIgnorados > 1 ? 'm' : ''} e será${periodosIgnorados > 1 ? 'ão' : ''} ignorado${periodosIgnorados > 1 ? 's' : ''}`}
+                  </p>
+                  <ul>
+                    {geracao.periodos.map((p) => (
+                      <li key={p.data_inicial} className={p.conflito ? 'is-conflito' : undefined}>
+                        {formatarData(p.data_inicial)} → {formatarData(p.data_final)}
+                        {p.conflito && <em>já existe</em>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )
+            )}
+
             {erroForm && <Alert tone="danger">{erroForm}</Alert>}
 
             <div className="cal-form-actions">
               <button type="button" className="btn btn-ghost" onClick={resetar} disabled={salvando}>Limpar</button>
               <button type="submit" className="btn btn-primary" disabled={salvando}>
-                {salvando ? <><FaSpinner className="spin" /> Salvando…</> : <><FaCheck /> Salvar pacote</>}
+                {salvando ? <><FaSpinner className="spin" /> Salvando…</>
+                  : <><FaCheck /> {recorrencia !== 'nenhuma' && periodosNovos.length > 1 ? `Salvar ${periodosNovos.length} pacotes` : 'Salvar pacote'}</>}
               </button>
             </div>
           </form>
@@ -357,6 +466,9 @@ const Calendario = () => {
                         <td className="nowrap">{formatarData(p.data_inicial)} → {formatarData(p.data_final)}</td>
                         <td className="num">{formatarMoeda(p.valor)}</td>
                         <td className="actions">
+                          <button type="button" className="btn btn-icon" onClick={() => repetirPacote(p)} aria-label={`Repetir ${p.descricao}`} title="Repetir pacote">
+                            <FaRedo />
+                          </button>
                           <button type="button" className="btn btn-icon is-danger" onClick={() => deletarPacote(p)} disabled={removendo === p.id} aria-label={`Excluir ${p.descricao}`} title="Excluir">
                             {removendo === p.id ? <FaSpinner className="spin" /> : <FaTrashAlt />}
                           </button>
@@ -383,6 +495,9 @@ const Calendario = () => {
                     <div><dt>Fim</dt><dd>{formatarData(p.data_final)}</dd></div>
                   </dl>
                   <div className="list-item-actions">
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => repetirPacote(p)}>
+                      <FaRedo /> Repetir
+                    </button>
                     <button type="button" className="btn btn-danger-soft btn-sm" onClick={() => deletarPacote(p)} disabled={removendo === p.id}>
                       <FaTrashAlt /> Excluir
                     </button>

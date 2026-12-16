@@ -176,18 +176,18 @@
   font-weight: 600;
 }
 
+/* Miniaturas em grade: quebram em linhas para que todas as fotos fiquem visíveis */
 .reserva-thumbs {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
   gap: 8px;
   margin-top: 10px;
-  overflow-x: auto;
-  padding-bottom: 4px;
 }
 .reserva-thumb {
-  flex-shrink: 0;
-  width: 64px;
-  height: 48px;
+  width: 100%;
+  aspect-ratio: 4 / 3;
   padding: 0;
+  cursor: pointer;
   border: 2px solid transparent;
   border-radius: var(--pn-radius-sm);
   overflow: hidden;
@@ -312,3 +312,49 @@
   .reserva-page { padding: 16px; }
   .main-content .reserva-page { padding: 0; }
 }
+
+/* ── Limite de datas e datas especiais ── */
+.reserva-limite { padding: 0 20px; font-size: var(--pn-fs-xs); color: var(--pn-text-subtle); }
+.reserva-especiais { padding: 12px 20px 20px; }
+.reserva-especiais p { font-size: var(--pn-fs-xs); font-weight: 700; color: var(--pn-text-muted); margin-bottom: 8px; }
+.reserva-especiais ul { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.reserva-especiais li {
+  display: inline-flex;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--pn-radius-pill);
+  font-size: var(--pn-fs-xs);
+  background: var(--pn-sun-50);
+  color: var(--pn-sun-800);
+}
+.reserva-especiais li.is-feriado { background: var(--pn-danger-50); color: var(--pn-danger-700); }
+.reserva-descricao .comod-lista { margin: 4px 0 14px; }
+
+/* ── Ampliar foto principal ── */
+.reserva-foto-ampliar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: zoom-in;
+}
+.reserva-foto-expand {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 14px;
+  opacity: 0.85;
+  transition: opacity var(--pn-dur), transform var(--pn-dur);
+  pointer-events: none;
+}
+.reserva-foto-ampliar:hover .reserva-foto-expand { opacity: 1; transform: scale(1.08); }
+.reserva-foto-ampliar:focus-visible { outline: 3px solid var(--pn-blue-600); outline-offset: -3px; }

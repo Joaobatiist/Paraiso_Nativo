@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   FaCalendarAlt, FaChevronLeft, FaChevronRight, FaImage, FaUserFriends, FaBed,
-  FaLock, FaSpinner, FaTag, FaCheckCircle, FaArrowRight,
+  FaLock, FaSpinner, FaTag, FaCheckCircle, FaArrowRight, FaExpand,
 } from 'react-icons/fa';
 import { acomodacaoService } from '@services/acomodacaoService';
 import { reservaService } from '@services/reservaService';
@@ -12,10 +12,13 @@ import { useAuth } from '@hooks/useAuth';
 import { usePagination } from '@hooks/usePagination';
 import { normalizarAcomodacao } from '@utils/normalizadores';
 import { calcularNoites, calcularDiariaPorHospedes, ACRESCIMO_POR_HOSPEDE, HOSPEDES_INCLUSOS, hospedesExtras } from '@utils/calculadores';
-import { formatarMoeda, hoje, formatarData, pluralizar } from '@utils/formatters';
+import { formatarMoeda, hoje, formatarData, pluralizar, dataMaximaReserva, dataDentroDoLimite } from '@utils/formatters';
 import { validarReservaHome, perfilCamposFaltando } from '@utils/validators';
 import { mascaraTelefone, mascaraCPF, mascaraCEP, apenasLetras, apenasLetrasNumeros } from '@utils/masks';
 import { FormField, Alert, Pagination, StatusBadge, EmptyState } from '@components/ui';
+import { datasEspeciaisNoPeriodo } from '@utils/feriados';
+import { ComodidadesLista } from '@components/ui/Comodidades';
+import PhotoModal from '@components/ui/PhotoModal';
 import './Reserva.css';
 
 const CAMPOS_PERFIL = [
@@ -38,6 +41,7 @@ const Reserva = () => {
   const [erro, setErro] = useState('');
   const [acomodacaoSelecionadaId, setAcomodacaoSelecionadaId] = useState('');
   const [fotoAtivaIndex, setFotoAtivaIndex] = useState(0);
+  const [fotoAmpliada, setFotoAmpliada] = useState(false);
   const [form, setForm] = useState({ data_checkin: '', data_checkout: '', hospedes: 1 });
   const [perfilForm, setPerfilForm] = useState({
     nome: '', email: '', documento: '', telefone: '',
@@ -97,7 +101,21 @@ const Reserva = () => {
         const preSelecionada = params.get('acomodacao');
         const existe = lista.some((item) => String(item.id) === String(preSelecionada));
         const primeiraDisponivel = lista.find((i) => i.status === 'disponivel') || lista[0];
-        setAcomodacaoSelecionadaId(existe ? preSelecionada : primeiraDisponivel.id);
+        const escolhida = existe ? lista.find((item) => String(item.id) === String(preSelecionada)) : primeiraDisponivel;
+        setAcomodacaoSelecionadaId(escolhida.id);
+
+        // Datas e hóspedes vindos da busca da home (só aceita valores válidos).
+        const checkin = params.get('checkin') || '';
+        const checkout = params.get('checkout') || '';
+        const hospedes = Number(params.get('hospedes'));
+        if (dataDentroDoLimite(checkin) && dataDentroDoLimite(checkout) && checkout > checkin) {
+          setForm((prev) => ({
+            ...prev,
+            data_checkin: checkin,
+            data_checkout: checkout,
+            hospedes: hospedes >= 1 ? Math.min(hospedes, escolhida.capacidadePessoas || 1) : prev.hospedes,
+          }));
+        }
       } catch (error) {
         console.error('Erro ao carregar acomodações:', error);
         if (!cancelado) setErro('Não foi possível carregar as acomodações. Recarregue a página.');
@@ -146,6 +164,18 @@ const Reserva = () => {
   const valorEstimado = calculo?.valorTotal > 0 ? calculo.valorTotal : valorDiaria * noites;
   const temPacote = Boolean(calculo?.pacotesAplicados);
   const extraHospedes = hospedesExtras(form.hospedes);
+
+  // Feriados/datas comemorativas: do período escolhido, ou os próximos 60 dias se ainda não escolheu.
+  const datasEspeciais = useMemo(() => {
+    if (form.data_checkin && form.data_checkout > form.data_checkin) {
+      return { lista: datasEspeciaisNoPeriodo(form.data_checkin, form.data_checkout), noPeriodo: true };
+    }
+    const inicio = hoje();
+    const [a, m, d] = inicio.split('-').map(Number);
+    const fim = new Date(a, m - 1, d + 60);
+    const fimIso = `${fim.getFullYear()}-${String(fim.getMonth() + 1).padStart(2, '0')}-${String(fim.getDate()).padStart(2, '0')}`;
+    return { lista: datasEspeciaisNoPeriodo(inicio, fimIso).slice(0, 4), noPeriodo: false };
+  }, [form.data_checkin, form.data_checkout]);
 
   const fotosSelecionadas = acomodacaoSelecionada?.fotos || [];
   const indisponivel = acomodacaoSelecionada && acomodacaoSelecionada.status !== 'disponivel';
@@ -349,10 +379,19 @@ const Reserva = () => {
                 <div className="reserva-galeria">
                   <div className="reserva-foto-principal">
                     {fotosSelecionadas.length > 0 ? (
-                      <img
-                        src={fotosSelecionadas[fotoAtivaIndex]}
-                        alt={`${acomodacaoSelecionada.nome} — foto ${fotoAtivaIndex + 1} de ${fotosSelecionadas.length}`}
-                      />
+                      <button
+                        type="button"
+                        className="reserva-foto-ampliar"
+                        onClick={() => setFotoAmpliada(true)}
+                        aria-label="Ampliar foto"
+                        title="Clique para ampliar"
+                      >
+                        <img
+                          src={fotosSelecionadas[fotoAtivaIndex]}
+                          alt={`${acomodacaoSelecionada.nome} — foto ${fotoAtivaIndex + 1} de ${fotosSelecionadas.length}`}
+                        />
+                        <span className="reserva-foto-expand" aria-hidden="true"><FaExpand /></span>
+                      </button>
                     ) : (
                       <div className="reserva-sem-foto"><FaImage /> Sem fotos cadastradas</div>
                     )}
@@ -383,6 +422,7 @@ const Reserva = () => {
                 <div className="reserva-descricao">
                   <h4>{acomodacaoSelecionada.nome}</h4>
                   <p>{acomodacaoSelecionada.descricao}</p>
+                  <ComodidadesLista ids={acomodacaoSelecionada.comodidades} />
                   <ul className="reserva-chips">
                     <li><FaUserFriends aria-hidden="true" /> Até {pluralizar(acomodacaoSelecionada.capacidadePessoas, 'hóspede', 'hóspedes')}</li>
                     <li><FaTag aria-hidden="true" /> {formatarMoeda(acomodacaoSelecionada.precoDiaria)} por noite</li>
@@ -406,11 +446,11 @@ const Reserva = () => {
             </header>
             <div className="form-grid form-grid-3 reserva-step-body">
               <FormField label="Check-in" icon={FaCalendarAlt} htmlFor="rv-checkin" required>
-                <input id="rv-checkin" className="input has-icon" type="date" min={hoje()} value={form.data_checkin}
+                <input id="rv-checkin" className="input has-icon" type="date" min={hoje()} max={dataMaximaReserva()} value={form.data_checkin}
                   onChange={(e) => handleChange('data_checkin', e.target.value)} />
               </FormField>
               <FormField label="Check-out" icon={FaCalendarAlt} htmlFor="rv-checkout" required>
-                <input id="rv-checkout" className="input has-icon" type="date" min={form.data_checkin || hoje()} value={form.data_checkout}
+                <input id="rv-checkout" className="input has-icon" type="date" min={form.data_checkin || hoje()} max={dataMaximaReserva()} value={form.data_checkout}
                   onChange={(e) => handleChange('data_checkout', e.target.value)} />
               </FormField>
               <FormField
@@ -425,6 +465,19 @@ const Reserva = () => {
                 </select>
               </FormField>
             </div>
+            <p className="reserva-limite">Reservas abertas até {formatarData(dataMaximaReserva())}.</p>
+            {datasEspeciais.lista.length > 0 && (
+              <div className="reserva-especiais">
+                <p>{datasEspeciais.noPeriodo ? 'Datas especiais na sua estadia' : 'Próximos feriados e datas especiais'}</p>
+                <ul>
+                  {datasEspeciais.lista.map((d) => (
+                    <li key={`${d.data}-${d.nome}`} className={`is-${d.tipo}`}>
+                      <strong>{formatarData(d.data).slice(0, 5)}</strong> {d.nome}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </section>
 
           {/* ── 3. Dados ── */}
@@ -532,6 +585,16 @@ const Reserva = () => {
           <p className="reserva-resumo-seguro"><FaLock aria-hidden="true" /> Pagamento seguro via Mercado Pago. A reserva fica pendente até a confirmação.</p>
         </aside>
       </form>
+
+      {fotoAmpliada && fotosSelecionadas.length > 0 && (
+        <PhotoModal
+          fotos={fotosSelecionadas}
+          nome={acomodacaoSelecionada?.nome || 'Acomodação'}
+          initialIndex={fotoAtivaIndex}
+          onIndexChange={setFotoAtivaIndex}
+          onClose={() => setFotoAmpliada(false)}
+        />
+      )}
     </section>
   );
 };

@@ -17,6 +17,24 @@ export const hoje = () => {
   return `${d.getFullYear()}-${mm}-${dd}`;
 };
 
+/** Até quantos meses à frente o hóspede pode reservar (1 ano e meio). Altere aqui para mudar no site todo. */
+export const MESES_ANTECEDENCIA_MAXIMA = 18;
+
+/** Última data reservável ("YYYY-MM-DD"): hoje + MESES_ANTECEDENCIA_MAXIMA. */
+export const dataMaximaReserva = () => {
+  const d = new Date();
+  const alvo = new Date(d.getFullYear(), d.getMonth() + MESES_ANTECEDENCIA_MAXIMA, 1);
+  // Mantém o mesmo dia; se o mês alvo for mais curto (ex.: 31 → 30), usa o último dia dele.
+  const ultimoDia = new Date(alvo.getFullYear(), alvo.getMonth() + 1, 0).getDate();
+  alvo.setDate(Math.min(d.getDate(), ultimoDia));
+  const mm = String(alvo.getMonth() + 1).padStart(2, '0');
+  const dd = String(alvo.getDate()).padStart(2, '0');
+  return `${alvo.getFullYear()}-${mm}-${dd}`;
+};
+
+/** true se a data "YYYY-MM-DD" estiver entre hoje e a data máxima de reserva. */
+export const dataDentroDoLimite = (iso) => Boolean(iso) && iso >= hoje() && iso <= dataMaximaReserva();
+
 export const forcaSenha = (senha) => {
   if (!senha) return { nivel: 0, texto: '', cor: '' };
   let pontos = 0;

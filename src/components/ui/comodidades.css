@@ -1,0 +1,75 @@
+/* ── Comodidades (ícones) ── */
+.comod-lista { list-style: none; display: flex; flex-wrap: wrap; }
+
+/* Ícone + nome */
+.comod-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 14px; }
+.comod-chips li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--pn-fs-sm);
+  color: var(--pn-n-700);
+}
+.comod-chips svg {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 7px;
+  border-radius: 50%;
+  background: var(--pn-blue-50);
+  color: var(--pn-blue-600);
+}
+
+/* Só ícones (compacto) */
+.comod-icones { gap: 6px; }
+.comod-icones li {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: var(--pn-radius-pill);
+  background: var(--pn-blue-50);
+  color: var(--pn-blue-600);
+  font-size: 14px;
+}
+.comod-icones .comod-mais {
+  font-size: var(--pn-fs-xs);
+  font-weight: 700;
+  background: var(--pn-n-100);
+  color: var(--pn-n-600);
+  cursor: help;
+}
+
+/* Seletor do formulário */
+.comod-seletor {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+  gap: 8px;
+}
+.comod-opcao {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--pn-border);
+  border-radius: var(--pn-radius-md);
+  background: var(--pn-surface);
+  font-size: var(--pn-fs-sm);
+  color: var(--pn-text-muted);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color var(--pn-dur), background var(--pn-dur), color var(--pn-dur);
+}
+.comod-opcao:hover { border-color: var(--pn-border-strong); }
+.comod-opcao input { position: absolute; opacity: 0; pointer-events: none; }
+.comod-opcao svg { flex: none; font-size: 16px; color: var(--pn-text-subtle); }
+.comod-opcao.is-active {
+  border-color: var(--pn-blue-600);
+  background: var(--pn-blue-50);
+  color: var(--pn-blue-700);
+  font-weight: 600;
+}
+.comod-opcao.is-active svg { color: var(--pn-blue-600); }
+.comod-opcao:has(input:focus-visible) { box-shadow: var(--pn-focus-ring); }
