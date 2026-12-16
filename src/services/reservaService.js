@@ -1,7 +1,29 @@
 import { supabaseService } from "./supabaseService";
 import { supabase } from "@lib/supabase";
 
+// Evita chamar o vínculo várias vezes por carregamento de página (uma promessa por usuário)
+const vinculoPorUsuario = new Map();
+
 export const reservaService = {
+  /**
+   * Liga à conta logada as reservas feitas pela recepção com o mesmo e-mail.
+   * Depende da função SQL public.vincular_reservas_hospede (supabase/sql/vincular_reservas_hospede.sql).
+   * Se a função ainda não existir no banco, apenas ignora.
+   */
+  vincularReservasDoHospede(idUsuario) {
+    if (!vinculoPorUsuario.has(idUsuario)) {
+      const promessa = supabase.rpc('vincular_reservas_hospede').then(({ data, error }) => {
+        if (error) {
+          console.warn('Não foi possível vincular reservas antigas:', error.message);
+          return 0;
+        }
+        if (data > 0) reservaService._cache = {};
+        return data || 0;
+      });
+      vinculoPorUsuario.set(idUsuario, promessa);
+    }
+    return vinculoPorUsuario.get(idUsuario);
+  },
   
 
   async listarTodas(options = {}) {
@@ -30,6 +52,8 @@ export const reservaService = {
   async listarPorUsuario(idUsuario, options = {}) {
     try {
       const { force = false, ttlMs = 60 * 1000 } = options;
+      await reservaService.vincularReservasDoHospede(idUsuario);
+
       const cacheKey = `reservas|user|${idUsuario}`;
       if (!force && reservaService._cache?.[cacheKey]?.expiresAt > Date.now()) {
         return reservaService._cache[cacheKey].data;

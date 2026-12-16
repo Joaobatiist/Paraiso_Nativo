@@ -1,3 +1,5 @@
+import { dataDentroDoLimite, formatarData, dataMaximaReserva } from './formatters';
+
 // ── REGEX PATTERNS ──
 export const regexTelefone = /^(\(?\d{2}\)?\s?)?9?\d{4}-?\d{4}$/;
 export const regexCPF = /^\d{3}\.\d{3}\.\d{3}-\d{2}$|^\d{11}$/;
@@ -134,6 +136,8 @@ export const validarReservaHome = (dados) => {
     criarValidador('data_checkin', !form.data_checkin, 'Selecione a data de check-in.'),
     criarValidador('data_checkout', !form.data_checkout, 'Selecione a data de check-out.'),
     criarValidador('data_checkout', form.data_checkin && form.data_checkout <= form.data_checkin, 'A data de check-out deve ser depois do check-in.'),
+    criarValidador('data_checkin', form.data_checkin && !dataDentroDoLimite(form.data_checkin), `O check-in deve ser entre hoje e ${formatarData(dataMaximaReserva())}.`),
+    criarValidador('data_checkout', form.data_checkout && !dataDentroDoLimite(form.data_checkout), `O check-out deve ser até ${formatarData(dataMaximaReserva())}.`),
     criarValidador('hospedes', Number(form.hospedes) > acomodacaoSelecionada?.capacidadePessoas, `Esta acomodação aceita até ${acomodacaoSelecionada?.capacidadePessoas} hóspede(s).`),
   
   ];
@@ -212,10 +216,14 @@ export const validate = (form) => {
     // Datas
     if (!form.data_checkin)
       errs.data_checkin = 'Data de check-in é obrigatória';
+    else if (!dataDentroDoLimite(form.data_checkin))
+      errs.data_checkin = `Escolha uma data entre hoje e ${formatarData(dataMaximaReserva())}`;
     if (!form.data_checkout)
       errs.data_checkout = 'Data de check-out é obrigatória';
     else if (form.data_checkin && form.data_checkout <= form.data_checkin)
       errs.data_checkout = 'Check-out deve ser após o check-in';
+    else if (!dataDentroDoLimite(form.data_checkout))
+      errs.data_checkout = `Escolha uma data até ${formatarData(dataMaximaReserva())}`;
 
     return {
       valido: Object.keys(errs).length === 0,

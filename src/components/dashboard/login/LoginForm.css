@@ -1,226 +1,158 @@
-.reserva-login-page {
-	min-height: 100vh;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding: 20px;
-	background: linear-gradient(135deg, #f3f7ff 0%, #fafbfd 100%);
+/* ===== AUTENTICAÇÃO (login, cadastro, redefinir senha) ===== */
+
+.auth-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  background: var(--pn-bg);
 }
 
-.login-back {
-	display: inline-block;
-	margin-bottom: 18px;
-	border: none;
-	background: transparent;
-	color: var(--blue);
-	font-family: 'Inter', sans-serif;
-	font-weight: 600;
-	font-size: .92rem;
-	cursor: pointer;
-	transition: color .2s ease;
+/* ── Lado visual ── */
+.auth-visual {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  padding: 48px;
+  background: var(--pn-blue-800);
+  color: #fff;
 }
 
-.login-back:hover {
-	color: #1f6dd6;
-	text-decoration: underline;
+/* Fotos do carrossel (lista em fotosLogin.js) */
+.auth-slide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(1.06);
+  transition: opacity 1.2s ease, transform 7s ease-out;
+}
+.auth-slide.is-active { opacity: 1; transform: scale(1); }
+
+.auth-visual-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(9, 25, 41, 0.05) 30%, rgba(9, 25, 41, 0.8) 100%);
+  pointer-events: none;
 }
 
-.login-header {
-	margin-bottom: 20px;
-	text-align: center;
+.auth-visual-content { position: relative; z-index: 1; max-width: 440px; }
+.auth-visual-eyebrow {
+  font-size: var(--pn-fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--pn-sun-400);
+}
+.auth-visual-quote {
+  margin-top: 10px;
+  min-height: 2.4em;
+  font-family: var(--pn-font-serif);
+  font-size: clamp(1.6rem, 2.6vw, 2.25rem);
+  line-height: 1.2;
+  animation: auth-quote-in 600ms ease-out;
+}
+@keyframes auth-quote-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
 }
 
-.login-logo {
-	display: block;
-	max-width: 120px;
-	height: auto;
-	margin: 0 auto 16px;
+/* Indicadores (bolinhas com barra de progresso) */
+.auth-dots { display: flex; gap: 8px; margin-top: 24px; }
+.auth-dot {
+  position: relative;
+  width: 10px;
+  height: 6px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+  overflow: hidden;
+  transition: width 300ms ease, background 300ms ease;
+}
+.auth-dot:hover { background: rgba(255, 255, 255, 0.75); }
+.auth-dot.is-active { width: 36px; background: rgba(255, 255, 255, 0.35); }
+.auth-dot-progress {
+  position: absolute;
+  inset: 0;
+  background: var(--pn-sun-400);
+  transform-origin: left;
+  animation: auth-dot-fill linear forwards;
+}
+@keyframes auth-dot-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.auth-dot.is-active:not(:has(.auth-dot-progress)) { background: var(--pn-sun-400); }
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-slide { transition: opacity 0.01s; transform: none; }
+  .auth-visual-quote { animation: none; }
 }
 
-.reserva-auth-gate {
-	max-width: 620px;
-	margin: 0 auto;
-	background: #fff;
-	border: 1px solid rgba(0, 74, 173, 0.14);
-	border-radius: 20px;
-	box-shadow: var(--shadow-card);
-	padding: 26px;
+/* ── Painel do formulário ── */
+.auth-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 24px;
 }
 
-.reserva-auth-gate h3 {
-	margin: 0;
-	font-family: 'Playfair Display', serif;
-	color: #13263d;
-	font-size: 1.65rem;
+.auth-card {
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 }
 
-.reserva-auth-gate p {
-	margin: 10px 0 18px;
-	font-family: 'Inter', sans-serif;
-	color: #4a6178;
-	line-height: 1.65;
+.auth-back { align-self: flex-start; margin-left: -10px; }
+
+.auth-header { text-align: left; }
+.auth-logo {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  object-fit: cover;
+  margin-bottom: 16px;
+  box-shadow: var(--pn-shadow-sm);
+}
+.auth-header h1 {
+  font-family: var(--pn-font-serif);
+  font-size: 1.85rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--pn-text);
+}
+.auth-header p {
+  margin-top: 6px;
+  font-size: var(--pn-fs-md);
+  color: var(--pn-text-muted);
 }
 
-.reserva-auth-tabs {
-	display: inline-flex;
-	border: 1px solid #d6e0ef;
-	border-radius: 999px;
-	padding: 4px;
-	margin-bottom: 14px;
-	gap: 4px;
+.auth-tabs { display: grid; grid-template-columns: 1fr 1fr; }
+.auth-tabs button { justify-content: center; height: 36px; font-size: var(--pn-fs-md); }
+
+.auth-forgot {
+  align-self: flex-end;
+  margin-top: 2px;
+  font-size: var(--pn-fs-sm);
 }
 
-.reserva-auth-tabs button {
-	border: none;
-	border-radius: 999px;
-	padding: 8px 16px;
-	font-family: 'Inter', sans-serif;
-	font-size: .9rem;
-	color: #2f4861;
-	background: transparent;
-	cursor: pointer;
-	transition: background-color .2s ease, color .2s ease;
+@media (max-width: 900px) {
+  .auth-page { grid-template-columns: 1fr; }
+  .auth-visual {
+    min-height: 180px;
+    padding: 24px;
+    align-items: flex-end;
+  }
+  .auth-visual-quote { font-size: 1.35rem; min-height: 0; }
+  .auth-dots { margin-top: 14px; }
+  .auth-panel { align-items: flex-start; padding: 24px 20px 40px; }
 }
 
-.reserva-auth-tabs button.ativo {
-	background: var(--blue);
-	color: #fff;
-}
-
-.reserva-auth-form {
-	display: grid;
-	gap: 12px;
-}
-
-.reserva-auth-form label {
-	display: grid;
-	gap: 6px;
-	font-family: 'Inter', sans-serif;
-	font-size: .88rem;
-	color: #334e68;
-}
-
-.reserva-auth-form input {
-	border: 1px solid #d7dee9;
-	border-radius: 10px;
-	padding: 10px 11px;
-	font-family: 'Inter', sans-serif;
-	font-size: .94rem;
-	transition: border-color .2s ease, box-shadow .2s ease;
-}
-
-.reserva-auth-form input:focus {
-	outline: none;
-	border-color: var(--blue);
-	box-shadow: 0 0 0 3px rgba(0, 74, 173, 0.12);
-}
-
-.reserva-feedback {
-	margin: 14px 0 0;
-	border-radius: 10px;
-	padding: 10px 12px;
-	font-family: 'Inter', sans-serif;
-	font-size: .92rem;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-}
-
-.reserva-feedback.erro {
-	background: #fff2f2;
-	border: 1px solid #ffc9c9;
-	color: #b42318;
-}
-
-.reserva-feedback.sucesso {
-	background: #ecfdf3;
-	border: 1px solid #86efac;
-	color: #166534;
-}
-
-.reserva-submit {
-	margin-top: 14px;
-	width: 100%;
-	border: none;
-	border-radius: 12px;
-	padding: 13px 18px;
-	background: linear-gradient(90deg, var(--blue), #1f6dd6);
-	color: #fff;
-	font-family: 'Inter', sans-serif;
-	font-weight: 700;
-	font-size: .95rem;
-	cursor: pointer;
-	transition: filter .2s ease;
-}
-
-.reserva-submit:hover:not(:disabled) {
-	filter: brightness(1.08);
-}
-
-.reserva-submit:disabled {
-	opacity: .58;
-	cursor: not-allowed;
-}
-
-/* ── Esqueci minha senha ── */
-.esqueci-link-wrapper {
-	display: flex;
-	justify-content: flex-end;
-	margin-top: -4px;
-}
-
-.esqueci-link {
-	background: none;
-	border: none;
-	padding: 0;
-	font-family: 'Inter', sans-serif;
-	font-size: .83rem;
-	font-weight: 500;
-	color: var(--blue);
-	cursor: pointer;
-	text-decoration: underline;
-	text-underline-offset: 2px;
-	transition: color .2s;
-}
-
-.esqueci-link:hover {
-	color: #1f6dd6;
-}
-
-.esqueci-voltar {
-	width: 100%;
-	margin-top: 6px;
-	background: none;
-	border: 1px solid #d6e0ef;
-	border-radius: 12px;
-	padding: 11px 18px;
-	font-family: 'Inter', sans-serif;
-	font-size: .9rem;
-	font-weight: 500;
-	color: #4a6178;
-	cursor: pointer;
-	transition: border-color .2s, color .2s;
-}
-
-.esqueci-voltar:hover {
-	border-color: var(--blue);
-	color: var(--blue);
-}
-
-@media (max-width: 720px) {
-	.reserva-auth-gate {
-		padding: 20px;
-	}
-
-	.login-logo {
-		max-width: 100px;
-	}
-
-	.reserva-auth-gate h3 {
-		font-size: 1.35rem;
-	}
-
-	.reserva-auth-form input {
-		font-size: .88rem;
-	}
+@media (max-width: 480px) {
+  .auth-visual { min-height: 140px; }
+  .auth-header h1 { font-size: 1.55rem; }
 }

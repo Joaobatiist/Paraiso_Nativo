@@ -36,7 +36,7 @@
 
 .section-label {
   display: block;
-  font-family: 'Inter', sans-serif;
+  font-family: var(--pn-font-sans);
   font-size: 0.78rem;
   font-weight: 600;
   letter-spacing: 0.32em;
@@ -46,7 +46,7 @@
 }
 
 .section-title {
-  font-family: 'Playfair Display', serif;
+  font-family: var(--pn-font-serif);
   font-size: clamp(2rem, 4.5vw, 3rem);
   color: var(--text-primary);
   margin: 0 0 20px;
@@ -59,7 +59,7 @@
 }
 
 .section-desc {
-  font-family: 'Inter', sans-serif;
+  font-family: var(--pn-font-sans);
   font-size: 1.05rem;
   color: var(--text-secondary);
   line-height: 1.85;

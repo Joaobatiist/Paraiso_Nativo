@@ -1,98 +1,45 @@
-/* Botão Atualizar */
-.btn-atualizar {
-display: flex;
-	align-items: center;
-	gap: 6px;
-	padding: 6px 18px;
-	border-radius: 20px;
-	border: none;
-	background: linear-gradient(135deg, #1a5fc0, #1a5fc0);
-	color: white;
-	cursor: pointer;
-	font-size: 13px;
-	font-weight: 600;
-	box-shadow: 0 3px 10px rgba(5, 85, 150, 0.28);
+/* ===== ACOMODAÇÕES — complementos ===== */
+
+.acom-cell-text { max-width: 340px; }
+.acom-desc {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* Botão Nova Acomodação */
-.btn-nova-acom {
-  display: flex;
-	align-items: center;
-	gap: 6px;
-	padding: 6px 18px;
-	border-radius: 20px;
-	border: none;
-	background: linear-gradient(135deg, #1a5fc0, #1a5fc0);
-	color: white;
-	cursor: pointer;
-	font-size: 13px;
-	font-weight: 600;
-	box-shadow: 0 3px 10px rgba(5, 85, 150, 0.28);
-}
-
-/* Cabeçalho container */
-.acom-header {
-  display: flex;
-  justify-content: space-between;
+.acom-fotos {
+  display: inline-flex;
   align-items: center;
-  margin-bottom: 20px;
-  flex-wrap: wrap;
-  gap: 12px;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  color: var(--pn-text-muted);
 }
+.acom-fotos.is-empty { color: var(--pn-warning-600); }
 
-.acom-header h2 {
-  margin: 0;
-}
+.list-item-meta dd svg { margin-right: 4px; color: var(--pn-text-subtle); vertical-align: -1px; }
 
-.acom-buttons {
-  display: flex;
-  gap: 10px;
-}
-
-/* Loading message */
-.acom-loading {
-  text-align: center;
-  padding: 32px;
-  color: var(--gray-500);
-}
-
-/* Select Status na tabela */
-.acom-status-select {
-  border: 1px solid var(--gray-200);
-  border-radius: 6px;
-  padding: 4px 8px;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-/* Select Status no card */
-.dash-card-select {
-  border: 1px solid var(--gray-200);
-  border-radius: 6px;
-  padding: 6px 8px;
-  font-size: 13px;
-}
-
-/* Card mobile - imagem */
-.dash-card img {
+.acom-capa-preview {
+  display: block;
+  margin-top: 14px;
   width: 100%;
-  height: 140px;
+  max-height: 200px;
   object-fit: cover;
-  border-radius: 8px;
-  margin-bottom: 10px;
+  border-radius: var(--pn-radius-md);
+  border: 1px solid var(--pn-border);
 }
 
-/* Select no card */
-.dash-card-select {
-  border: 1px solid var(--gray-200);
-  border-radius: 6px;
-  padding: 6px 8px;
-  font-size: 13px;
+/* Cabeçalho "voltar" e rodapé de ações em páginas de formulário */
+.back-link { margin-left: -8px; }
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  background: var(--pn-surface-muted);
+  border-radius: 0 0 var(--pn-radius-lg) var(--pn-radius-lg);
 }
 
-/* Empty state button */
-.empty-state-button {
-  margin-top: 16px;
-  width: auto;
-  padding: 10px 24px;
+@media (max-width: 560px) {
+  .form-actions { flex-direction: column-reverse; }
+  .form-actions .btn { width: 100%; }
 }

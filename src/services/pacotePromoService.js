@@ -61,6 +61,20 @@ export const pacotePromoService = {
     }
   },
 
+  // Criar vários pacotes de uma vez (repetições). Tudo ou nada: o insert em lote é atômico.
+  async criarVarios(pacotes) {
+    const registros = pacotes.map((p) => ({
+      acomodacao_id: p.acomodacao_id,
+      data_inicial: p.data_inicial,
+      data_final: p.data_final,
+      valor: p.valor,
+      descricao: p.descricao,
+    }));
+    const { data, error } = await supabase.from('pacotes_promocionais').insert(registros).select();
+    if (error) throw error;
+    return data || [];
+  },
+
   // Atualizar pacote
   async atualizar(id, pacote) {
     try {

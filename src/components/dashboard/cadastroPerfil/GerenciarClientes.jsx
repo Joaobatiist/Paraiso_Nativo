@@ -1,25 +1,36 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { FaSyncAlt, FaExclamationTriangle, FaPlus, FaEye, FaTrash } from 'react-icons/fa';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { FaSyncAlt, FaUserPlus, FaEye, FaUsers, FaSearch, FaUser } from 'react-icons/fa';
 import { supabaseService } from '@services/supabaseService';
+import {
+  PageHeader, EmptyState, Alert, SearchInput, FilterTabs, TableSkeleton, Pagination, Modal, DetailList, StatusBadge,
+} from '@components/ui';
+import { usePagination } from '@hooks/usePagination';
+import { useToast } from '@hooks/useFeedback';
+import { normalizarBusca, iniciais } from '@utils/status';
 import CadastroFuncionario from './CadastroFuncionario';
-import './GerenciarClientes.css';
+
+const roleDe = (p) => (String(p.role || 'cliente').toLowerCase() === 'admin' ? 'admin' : 'cliente');
+
+const localDe = (p) => [p.cidade, p.estado].filter(Boolean).join(' / ') || '—';
 
 const GerenciarClientes = () => {
+  const toast = useToast();
   const [perfis, setPerfis] = useState([]);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState('');
-  const [modalAberto, setModalAberto] = useState(false);
-  const [modalVisualizarAberto, setModalVisualizarAberto] = useState(false);  
-  const [perfilSelecionado, setPerfilSelecionado] = useState(null);
+  const [cadastroAberto, setCadastroAberto] = useState(false);
+  const [selecionado, setSelecionado] = useState(null);
+  const [busca, setBusca] = useState('');
+  const [filtro, setFiltro] = useState('todos');
 
   const carregar = useCallback(async (force = false) => {
     setLoading(true);
     setErro('');
     try {
       const data = await supabaseService.getAll('perfis', '*', { force });
-      setPerfis(data || []);
+      setPerfis([...(data || [])].sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR')));
     } catch (e) {
-      setErro('Erro ao carregar funcionários: ' + e.message);
+      setErro('Não foi possível carregar os usuários. ' + (e.message || ''));
     } finally {
       setLoading(false);
     }
@@ -27,134 +38,171 @@ const GerenciarClientes = () => {
 
   useEffect(() => { carregar(); }, [carregar]);
 
-  const handleVerDetalhes = (perfil) => {
-    setPerfilSelecionado(perfil);
-    setModalVisualizarAberto(true);
-  };
+  const contagem = useMemo(() => {
+    const c = { todos: perfis.length, cliente: 0, admin: 0 };
+    perfis.forEach((p) => { c[roleDe(p)] += 1; });
+    return c;
+  }, [perfis]);
 
+  const filtrados = useMemo(() => {
+    const termo = normalizarBusca(busca.trim());
+    const termoDigitos = busca.replace(/\D/g, '');
+    return perfis.filter((p) => {
+      if (filtro !== 'todos' && roleDe(p) !== filtro) return false;
+      if (!termo) return true;
+      const texto = normalizarBusca(`${p.nome || ''} ${p.email || ''} ${p.cidade || ''}`);
+      const digitos = `${p.documento || ''}${p.telefone || ''}`.replace(/\D/g, '');
+      return texto.includes(termo) || (termoDigitos.length >= 3 && digitos.includes(termoDigitos));
+    });
+  }, [perfis, busca, filtro]);
 
-
-  const PerfilRow = ({ p }) => (
-    <tr>
-      <td><strong>{p.nome || '—'}</strong></td>
-      <td>{p.email || '—'}</td>
-      <td>{p.documento || '—'}</td>
-      <td>{p.role || '—'}</td>
-      <td className="acoes-botoes">
-        <button 
-          className="btn-icon btn-view" 
-          title="Ver dados" 
-          onClick={() => handleVerDetalhes(p)}
-        >
-          <FaEye />
-        </button>
-      </td>
-    </tr>
-  );
-
-  const PerfilCard = ({ p }) => (
-    <div className="dash-card">
-      <h4>{p.nome || '—'}</h4>
-      <p><strong>E-mail:</strong> {p.email || '—'}</p>
-      <p><strong>Documento:</strong> {p.documento || '—'}</p>
-      <p><strong>Cargo:</strong> {p.role || '—'}</p>
-      <div className="card-acoes">
-        <button 
-          className="card-action-button card-view-button"
-          onClick={() => handleVerDetalhes(p)}
-        >
-          <FaEye /> Ver Dados
-        </button>
-      </div>
-    </div>
-  );
+  const pagination = usePagination(filtrados, { resetKey: `${filtro}|${busca}` });
 
   return (
-    <div className="gerenciar-funcionarios">
-      <div className="header-section">
-        <h2 className="component-title">Clientes</h2>
-        <div className="header-buttons">
-          <button className="btn-refresh" onClick={() => carregar(true)}>
-            <FaSyncAlt /> Atualizar
-          </button>
-          <button className="btn-novo" onClick={() => setModalAberto(true)}>
-            <FaPlus /> Novo perfil
-          </button>
+    <div className="page">
+      <PageHeader title="Usuários" description="Hóspedes cadastrados no site e administradores com acesso ao painel.">
+        <button type="button" className="btn btn-secondary" onClick={() => carregar(true)} disabled={loading}>
+          <FaSyncAlt className={loading ? 'spin' : undefined} /> Atualizar
+        </button>
+        <button type="button" className="btn btn-primary" onClick={() => setCadastroAberto(true)}>
+          <FaUserPlus /> Novo administrador
+        </button>
+      </PageHeader>
+
+      {erro && <Alert tone="danger">{erro}</Alert>}
+
+      <section className="card">
+        <div className="toolbar">
+          <SearchInput value={busca} onChange={setBusca} placeholder="Buscar por nome, e-mail, CPF ou telefone" label="Buscar usuários" />
+          <FilterTabs
+            label="Filtrar por perfil"
+            value={filtro}
+            onChange={setFiltro}
+            options={[
+              { value: 'todos', label: 'Todos', count: loading ? null : contagem.todos },
+              { value: 'cliente', label: 'Hóspedes', count: loading ? null : contagem.cliente },
+              { value: 'admin', label: 'Administradores', count: loading ? null : contagem.admin },
+            ]}
+          />
         </div>
-      </div>
 
-      {erro && <div className="error-message"><span className="error-icon"><FaExclamationTriangle /></span>{erro}</div>}
+        {loading ? (
+          <TableSkeleton rows={6} cols={5} />
+        ) : perfis.length === 0 ? (
+          <EmptyState icon={FaUsers} title="Nenhum usuário cadastrado" description="Os hóspedes aparecem aqui assim que criarem uma conta no site." />
+        ) : filtrados.length === 0 ? (
+          <EmptyState
+            icon={FaSearch}
+            title="Nenhum usuário encontrado"
+            description="Tente outro termo de busca ou altere o filtro."
+            action={<button type="button" className="btn btn-secondary" onClick={() => { setBusca(''); setFiltro('todos'); }}>Limpar filtros</button>}
+          />
+        ) : (
+          <>
+            <div className="table-wrap table-desktop">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">Usuário</th>
+                    <th scope="col">Documento</th>
+                    <th scope="col">Telefone</th>
+                    <th scope="col">Cidade</th>
+                    <th scope="col">Perfil</th>
+                    <th scope="col" className="actions"><span className="sr-only">Ações</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagination.pageItems.map((p) => (
+                    <tr key={p.id}>
+                      <td>
+                        <div className="cell-media">
+                          <span className={`avatar${roleDe(p) === 'admin' ? '' : ' is-accent'}`} aria-hidden="true">{iniciais(p.nome || p.email)}</span>
+                          <div className="cell-stack">
+                            <span className="cell-primary">{p.nome || 'Sem nome'}</span>
+                            <span className="cell-secondary">{p.email || '—'}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="tabular nowrap">{p.documento || <span className="muted">—</span>}</td>
+                      <td className="tabular nowrap">{p.telefone || <span className="muted">—</span>}</td>
+                      <td>{localDe(p)}</td>
+                      <td><StatusBadge status={roleDe(p)} kind="role" /></td>
+                      <td className="actions">
+                        <button type="button" className="btn btn-icon is-primary" title="Ver dados" aria-label={`Ver dados de ${p.nome || p.email}`} onClick={() => setSelecionado(p)}>
+                          <FaEye />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
-      {loading ? (
-        <p className="loading-text">Carregando...</p>
-      ) : perfis.length === 0 ? (
-        <div className="empty-state">
-          <p>Nenhum perfil cadastrado.</p>
-          <button
-            className="submit-button"
-            onClick={() => setModalAberto(true)}
-          >
-            <FaPlus /> Cadastrar perfil
-          </button>
-        </div>
-      ) : (
-        <>
-          {/* Tabela desktop */}
-          <div className="dash-table-desktop dash-table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Nome</th>
-                  <th>E-mail</th>
-                  <th>Documento</th>
-                  <th>Cargo</th>
-                  <th>Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {perfis.map(p => <PerfilRow key={p.id} p={p} />)}
-              </tbody>
-            </table>
-          </div>
+            <div className="list-mobile">
+              {pagination.pageItems.map((p) => (
+                <article key={p.id} className="list-item">
+                  <div className="list-item-head">
+                    <div className="cell-media">
+                      <span className={`avatar${roleDe(p) === 'admin' ? '' : ' is-accent'}`} aria-hidden="true">{iniciais(p.nome || p.email)}</span>
+                      <div className="cell-stack">
+                        <span className="cell-primary">{p.nome || 'Sem nome'}</span>
+                        <span className="cell-secondary">{p.email || '—'}</span>
+                      </div>
+                    </div>
+                    <StatusBadge status={roleDe(p)} kind="role" />
+                  </div>
+                  <div className="list-item-actions">
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelecionado(p)}><FaEye /> Ver dados</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </>
+        )}
 
-          {/* Cards mobile */}
-          <div className="dash-cards-mobile">
-            {perfis.map(p => <PerfilCard key={p.id} p={p} />)}
-          </div>
-        </>
-      )}
+        <Pagination pagination={pagination} label={filtrados.length === 1 ? 'usuário' : 'usuários'} />
+      </section>
 
-      {/* Modal de Cadastro */}
-      {modalAberto && (
+      {cadastroAberto && (
         <CadastroFuncionario
-          onClose={() => setModalAberto(false)}
-          onSuccess={() => { setModalAberto(false); carregar(); }}
+          onClose={() => setCadastroAberto(false)}
+          onSuccess={() => {
+            setCadastroAberto(false);
+            toast.success('Administrador cadastrado. O acesso ao painel já está liberado.');
+            carregar(true);
+          }}
         />
       )}
 
-      {/* Modal de Visualização de Dados */}
-      {modalVisualizarAberto && perfilSelecionado && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <h3 className="modal-title">
-              Detalhes do Perfil
-            </h3>
-            <div className="modal-body">
-              <p><strong>Nome:</strong> {perfilSelecionado.nome || '—'}</p>
-              <p><strong>E-mail:</strong> {perfilSelecionado.email || '—'}</p>
-              <p><strong>Documento:</strong> {perfilSelecionado.documento || '—'}</p>
-              <p><strong>Cargo:</strong> {perfilSelecionado.role || '—'}</p>
-              <p><strong>Cidade:</strong> {perfilSelecionado.cidade || '—'}</p>
-            </div>
-            
-            <button 
-              className="btn-fechar" 
-              onClick={() => setModalVisualizarAberto(false)}
-            >
-              Fechar
-            </button>
+      {selecionado && (
+        <Modal
+          title={selecionado.nome || 'Usuário'}
+          subtitle={selecionado.email}
+          icon={FaUser}
+          onClose={() => setSelecionado(null)}
+          footer={<button type="button" className="btn btn-secondary" onClick={() => setSelecionado(null)}>Fechar</button>}
+        >
+          <div className="detail-group">
+            <p className="detail-group-title">Identificação</p>
+            <DetailList items={[
+              { label: 'Nome', value: selecionado.nome || '—' },
+              { label: 'Perfil', value: <StatusBadge status={roleDe(selecionado)} kind="role" /> },
+              { label: 'Documento', value: selecionado.documento || '—' },
+              { label: 'Telefone', value: selecionado.telefone || '—' },
+              { label: 'E-mail', value: selecionado.email || '—', full: true },
+            ]} />
           </div>
-        </div>
+          <div className="detail-group">
+            <p className="detail-group-title">Endereço</p>
+            <DetailList items={[
+              { label: 'Rua', value: selecionado.rua || '—', full: true },
+              { label: 'Bairro', value: selecionado.bairro || '—' },
+              { label: 'CEP', value: selecionado.cep || '—' },
+              { label: 'Cidade', value: selecionado.cidade || '—' },
+              { label: 'Estado', value: selecionado.estado || '—' },
+            ]} />
+          </div>
+        </Modal>
       )}
     </div>
   );

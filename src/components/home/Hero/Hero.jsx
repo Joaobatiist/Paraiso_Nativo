@@ -8,7 +8,7 @@ const Hero = () => {
     event.preventDefault();
     const { data } = await supabase.auth.getSession();
     if (data?.session?.user) {
-      window.location.href = '/dashboard?page=Reservar';
+      window.location.href = '/dashboard?page=reservar';
       return;
     }
     window.location.href = '/login';

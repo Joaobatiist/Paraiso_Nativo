@@ -1,56 +1,62 @@
-import React, { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { FaEnvelope, FaLock, FaUser, FaEye, FaEyeSlash, FaSpinner, FaArrowLeft } from 'react-icons/fa';
 import { supabase } from '@lib/supabase';
 import { useAuth } from '@hooks/useAuth';
 import { loginControlado } from '@services/authService';
-import { FaLock } from "react-icons/fa6";
-import './LoginForm.css';
+import { FormField, Alert } from '@components/ui';
+import AuthLayout from './AuthLayout';
 
-const LoginForm = ({ onLogin }) => {
+const BLOQUEIO_KEY = 'paraiso_login_bloqueio';
+
+const TEXTOS = {
+  login:    { title: 'Bem-vindo de volta', subtitle: 'Entre para acompanhar e fazer suas reservas.', cta: 'Entrar' },
+  cadastro: { title: 'Crie sua conta', subtitle: 'Leva menos de um minuto para reservar sua estadia.', cta: 'Criar conta' },
+  esqueci:  { title: 'Redefinir senha', subtitle: 'Informe seu e-mail e enviaremos um link para criar uma nova senha.', cta: 'Enviar link' },
+};
+
+const LoginForm = () => {
   const [authModo, setAuthModo] = useState('login'); // 'login' | 'cadastro' | 'esqueci'
   const [authLoading, setAuthLoading] = useState(false);
   const [authErro, setAuthErro] = useState('');
   const [authMsg, setAuthMsg] = useState('');
-  const [bloqueioTempo, setBloqueioTempo] = useState(0);
-  const [authForm, setAuthForm] = useState({
-    nome: '',
-    email: '',
-    senha: '',
-    confirmarSenha: '',
+  const [mostrarSenha, setMostrarSenha] = useState(false);
+  const [bloqueioTempo, setBloqueioTempo] = useState(() => {
+    const expira = parseInt(localStorage.getItem(BLOQUEIO_KEY) || '0', 10);
+    const restante = Math.ceil((expira - Date.now()) / 1000);
+    return restante > 0 ? restante : 0;
   });
+  const [authForm, setAuthForm] = useState({ nome: '', email: '', senha: '', confirmarSenha: '' });
   const navigate = useNavigate();
   const { user } = useAuth();
-  const BLOQUEIO_KEY = 'paraiso_login_bloqueio';
+
+  // Se veio do botão "Reservar" da home, volta direto para a reserva escolhida após entrar.
+  const destinoPosLogin = (() => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.get('acomodacao')) return '/dashboard';
+    const repassar = new URLSearchParams({ page: 'reservar' });
+    ['acomodacao', 'checkin', 'checkout', 'hospedes'].forEach((k) => {
+      const v = params.get(k);
+      if (v) repassar.set(k, v);
+    });
+    return `/dashboard?${repassar}`;
+  })();
 
   useEffect(() => {
-    if (user) navigate('/dashboard');
-  }, [user, navigate]);
-
-  useEffect(() => {
-    const bloqueioArmazenado = localStorage.getItem(BLOQUEIO_KEY);
-    if (bloqueioArmazenado) {
-      const tempoExpiracao = parseInt(bloqueioArmazenado);
-      const tempoRestante = Math.ceil((tempoExpiracao - Date.now()) / 1000);
-      if (tempoRestante > 0) {
-        setBloqueioTempo(tempoRestante);
-        setAuthErro(`Muitas tentativas. Tente novamente em ${tempoRestante}s`);
-      } else {
-        localStorage.removeItem(BLOQUEIO_KEY);
-      }
-    }
-  }, []);
+    if (user) navigate(destinoPosLogin);
+  }, [user, navigate, destinoPosLogin]);
 
   useEffect(() => {
     if (bloqueioTempo <= 0) {
       localStorage.removeItem(BLOQUEIO_KEY);
-      return;
+      return undefined;
     }
     const interval = setInterval(() => {
       setBloqueioTempo((prev) => {
         const novo = prev - 1;
         if (novo <= 0) {
           setAuthErro('');
-          setAuthMsg('Você pode tentar novamente agora.');
+          setAuthMsg('Você já pode tentar novamente.');
           localStorage.removeItem(BLOQUEIO_KEY);
         }
         return novo;
@@ -69,6 +75,7 @@ const LoginForm = ({ onLogin }) => {
     setAuthModo(modo);
     setAuthErro('');
     setAuthMsg('');
+    setMostrarSenha(false);
   };
 
   const handleSubmit = async (e) => {
@@ -81,7 +88,6 @@ const LoginForm = ({ onLogin }) => {
       return;
     }
 
-    
     if (authModo === 'esqueci') {
       if (!authForm.email.trim()) {
         setAuthErro('Informe seu e-mail.');
@@ -92,10 +98,10 @@ const LoginForm = ({ onLogin }) => {
         const base = import.meta.env.VITE_SITE_URL || window.location.origin;
         const { error } = await supabase.auth.resetPasswordForEmail(
           authForm.email.trim(),
-          { redirectTo: `${base}/reset-senha` }
+          { redirectTo: `${base}/reset-senha` },
         );
         if (error) throw new Error(error.message);
-        setAuthMsg('Link enviado! Verifique sua caixa de entrada e spam.');
+        setAuthMsg('Link enviado! Verifique sua caixa de entrada e também o spam.');
       } catch (err) {
         setAuthErro(err.message || 'Erro ao enviar o link. Tente novamente.');
       } finally {
@@ -133,7 +139,7 @@ const LoginForm = ({ onLogin }) => {
         const { error } = await supabase.auth.signInWithPassword({ email, password: senha });
         if (error) throw new Error(error.message);
         setAuthForm((prev) => ({ ...prev, senha: '', confirmarSenha: '' }));
-        navigate('/dashboard');
+        navigate(destinoPosLogin);
         return;
       }
 
@@ -145,20 +151,20 @@ const LoginForm = ({ onLogin }) => {
       if (error) throw new Error(error.message);
 
       if (!data.session) {
-        setAuthMsg('Conta criada! Verifique seu e-mail para confirmar e depois faça login.');
         trocarModo('login');
+        setAuthMsg('Conta criada! Confirme seu e-mail pelo link que enviamos e depois faça login.');
         setAuthForm((prev) => ({ ...prev, senha: '', confirmarSenha: '' }));
         return;
       }
-      navigate('/dashboard');
+      navigate(destinoPosLogin);
     } catch (err) {
-      const mensagem = err.message || 'Email ou senha incorretos!';
+      const mensagem = err.message || 'E-mail ou senha incorretos.';
       if (mensagem.includes('Muitas tentativas')) {
         const match = mensagem.match(/(\d+)s/);
-        const segundos = match ? parseInt(match[1]) : 60;
+        const segundos = match ? parseInt(match[1], 10) : 60;
         localStorage.setItem(BLOQUEIO_KEY, (Date.now() + segundos * 1000).toString());
         setBloqueioTempo(segundos);
-        setAuthErro(`Muitas tentativas. Tente novamente em ${segundos}s`);
+        setAuthErro('Muitas tentativas de acesso.');
       } else {
         setAuthErro(mensagem);
       }
@@ -167,150 +173,117 @@ const LoginForm = ({ onLogin }) => {
     }
   };
 
-  return (
-    <div className="reserva-login-page">
-      <div className="reserva-auth-gate">
-        <button
-          type="button"
-          className="login-back"
-          onClick={() => { window.location.href = '/'; }}
-          aria-label="Voltar para a tela principal"
-        >
-          &lt;- Voltar
-        </button>
+  const texto = TEXTOS[authModo];
+  const bloqueado = bloqueioTempo > 0;
 
-        <div className="login-header">
-          <img src="/logoPa.png" alt="Paraíso Nativo" className="login-logo" />
-          <h3>
-            {authModo === 'esqueci' ? 'Redefinir senha' : 'Bem-vindo ao Paraíso Nativo'}
-          </h3>
-          <p>
-            {authModo === 'esqueci'
-              ? 'Informe seu e-mail e enviaremos um link para criar uma nova senha.'
-              : 'Faça login ou crie sua conta para continuar.'}
-          </p>
+  const olho = (
+    <button
+      type="button"
+      className="btn btn-icon btn-sm"
+      onClick={() => setMostrarSenha((v) => !v)}
+      aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
+    >
+      {mostrarSenha ? <FaEyeSlash /> : <FaEye />}
+    </button>
+  );
+
+  return (
+    <AuthLayout title={texto.title} subtitle={texto.subtitle}>
+      {authModo !== 'esqueci' && (
+        <div className="segmented auth-tabs" role="group" aria-label="Acesso">
+          <button type="button" aria-pressed={authModo === 'login'} onClick={() => trocarModo('login')}>
+            Entrar
+          </button>
+          <button type="button" aria-pressed={authModo === 'cadastro'} onClick={() => trocarModo('cadastro')}>
+            Criar conta
+          </button>
         </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="form-stack" noValidate>
+        {authModo === 'cadastro' && (
+          <FormField label="Nome completo" icon={FaUser} htmlFor="auth-nome">
+            <input
+              id="auth-nome"
+              className="input has-icon"
+              value={authForm.nome}
+              onChange={(e) => handleAuthChange('nome', e.target.value)}
+              placeholder="Como devemos te chamar?"
+              autoComplete="name"
+            />
+          </FormField>
+        )}
+
+        <FormField label="E-mail" icon={FaEnvelope} htmlFor="auth-email">
+          <input
+            id="auth-email"
+            className="input has-icon"
+            type="email"
+            value={authForm.email}
+            onChange={(e) => handleAuthChange('email', e.target.value)}
+            placeholder="seu@email.com"
+            autoComplete="email"
+          />
+        </FormField>
 
         {authModo !== 'esqueci' && (
-          <div className="reserva-auth-tabs">
-            <button
-              type="button"
-              className={authModo === 'login' ? 'ativo' : ''}
-              onClick={() => trocarModo('login')}
-            >
-              Entrar
-            </button>
-            <button
-              type="button"
-              className={authModo === 'cadastro' ? 'ativo' : ''}
-              onClick={() => trocarModo('cadastro')}
-            >
-              Cadastrar
-            </button>
+          <div className="field">
+            <FormField label="Senha" icon={FaLock} htmlFor="auth-senha" end={olho}
+              hint={authModo === 'cadastro' ? 'Mínimo de 6 caracteres.' : undefined}>
+              <input
+                id="auth-senha"
+                className="input has-icon has-end"
+                type={mostrarSenha ? 'text' : 'password'}
+                value={authForm.senha}
+                onChange={(e) => handleAuthChange('senha', e.target.value)}
+                placeholder="••••••"
+                autoComplete={authModo === 'login' ? 'current-password' : 'new-password'}
+              />
+            </FormField>
+            {authModo === 'login' && (
+              <button type="button" className="btn-link auth-forgot" onClick={() => trocarModo('esqueci')}>
+                Esqueceu a senha?
+              </button>
+            )}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="reserva-auth-form">
-          {authModo === 'cadastro' && (
-            <label>
-              <span>Nome completo</span>
-              <input
-                type="text"
-                value={authForm.nome}
-                onChange={(e) => handleAuthChange('nome', e.target.value)}
-                placeholder="Seu nome"
-                required
-              />
-            </label>
-          )}
-
-          <label>
-            <span>E-mail</span>
+        {authModo === 'cadastro' && (
+          <FormField label="Confirmar senha" icon={FaLock} htmlFor="auth-confirmar">
             <input
-              type="email"
-              value={authForm.email}
-              onChange={(e) => handleAuthChange('email', e.target.value)}
-              placeholder="seu@email.com"
-              required
-              autoComplete="email"
+              id="auth-confirmar"
+              className="input has-icon"
+              type={mostrarSenha ? 'text' : 'password'}
+              value={authForm.confirmarSenha}
+              onChange={(e) => handleAuthChange('confirmarSenha', e.target.value)}
+              placeholder="Repita a senha"
+              autoComplete="new-password"
             />
-          </label>
+          </FormField>
+        )}
 
-          {authModo !== 'esqueci' && (
-            <label>
-              <span>Senha</span>
-              <input
-                type="password"
-                value={authForm.senha}
-                onChange={(e) => handleAuthChange('senha', e.target.value)}
-                placeholder="******"
-                required
-                autoComplete={authModo === 'login' ? 'current-password' : 'new-password'}
-              />
-            </label>
-          )}
+        {authErro && (
+          <Alert tone="danger" title={bloqueado ? authErro : undefined}>
+            {bloqueado ? `Por segurança, aguarde ${bloqueioTempo}s para tentar de novo.` : authErro}
+          </Alert>
+        )}
+        {authMsg && <Alert tone="success">{authMsg}</Alert>}
 
-          {authModo === 'login' && (
-            <div className="esqueci-link-wrapper">
-              <button
-                type="button"
-                className="esqueci-link"
-                onClick={() => trocarModo('esqueci')}
-              >
-                Esqueceu sua senha?
-              </button>
-            </div>
-          )}
+        <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={authLoading || bloqueado}>
+          {bloqueado
+            ? `Aguarde ${bloqueioTempo}s`
+            : authLoading
+              ? <><FaSpinner className="spin" /> Aguarde…</>
+              : texto.cta}
+        </button>
 
-          {authModo === 'cadastro' && (
-            <label>
-              <span>Confirmar senha</span>
-              <input
-                type="password"
-                value={authForm.confirmarSenha}
-                onChange={(e) => handleAuthChange('confirmarSenha', e.target.value)}
-                placeholder="******"
-                required
-              />
-            </label>
-          )}
-
-          {authErro && (
-            <p className="reserva-feedback erro">
-              {bloqueioTempo > 0 && <FaLock style={{ marginRight: '8px' }} />}
-              {authErro}
-            </p>
-          )}
-          {authMsg && <p className="reserva-feedback sucesso">{authMsg}</p>}
-
-          <button
-            type="submit"
-            className="reserva-submit"
-            disabled={authLoading || bloqueioTempo > 0}
-          >
-            {bloqueioTempo > 0
-              ? `Bloqueado por ${bloqueioTempo}s`
-              : authLoading
-              ? 'Processando...'
-              : authModo === 'cadastro'
-              ? 'Criar conta para reservar'
-              : authModo === 'esqueci'
-              ? 'Enviar link de redefinição'
-              : 'Entrar e continuar'}
+        {authModo === 'esqueci' && (
+          <button type="button" className="btn btn-ghost btn-block" onClick={() => trocarModo('login')}>
+            <FaArrowLeft /> Voltar para o login
           </button>
-
-          {authModo === 'esqueci' && (
-            <button
-              type="button"
-              className="esqueci-voltar"
-              onClick={() => trocarModo('login')}
-            >
-              ← Voltar ao login
-            </button>
-          )}
-        </form>
-      </div>
-    </div>
+        )}
+      </form>
+    </AuthLayout>
   );
 };
 
